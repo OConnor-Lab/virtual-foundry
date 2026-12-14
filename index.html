@@ -135,8 +135,10 @@ h3 { font-size: 14px; margin: 14px 0 6px; }
 <details class="card" id="pB">
   <summary>B. Furnace: reactive equilibrium on the Ellingham diagram <span class="s2">Which oxides the gas can form or reduce at T</span></summary>
   <div class="pgrid">
-    <div><svg id="ell" viewBox="0 0 660 500"></svg>
-      <div class="muted">Solid lines: standard ΔG° for pure metal and pure oxide. Dashed: the same reaction for the metal at its activity in the alloy, ΔG° − ν<sub>M</sub>RT ln a<sub>M</sub>. Blue curve: RT ln p<sub>O₂</sub> of this gas at every T. Gray ray from O: the gas p<sub>O₂</sub> at the furnace temperature.</div>
+    <div>
+      <div class="tabs" id="ellTabs"></div>
+      <div class="tabs muted" id="ellOpts" style="gap:14px"></div>
+      <svg id="ell" viewBox="0 0 660 470"></svg>
     </div>
     <div class="explain" id="ellText"></div>
   </div>
@@ -238,7 +240,7 @@ const ATM = 101325;
 function psatAtm(Tc) { const T = Tc + 273.15; return (Tc >= 0 ? pLiqPa(Math.max(T, 273.16)) : pIcePa(T)) / ATM; }
 
 // ---------- state ----------
-const S = { lpH2: 0, Tsat: 0, Tf: 1000, w: {}, on: {}, bal: "Fe", predEl: "Fe", unaryMode: "PT", paused: false };
+const S = { ellFocus: null, ellStd: false, ellHigher: false, ellRay: false, lpH2: 0, Tsat: 0, Tf: 1000, w: {}, on: {}, bal: "Fe", predEl: "Fe", unaryMode: "PT", paused: false };
 let C = {}; // computed
 
 function compute() {
@@ -659,53 +661,111 @@ function svgPow(lp) { return `10<tspan dy="-5" font-size="75%">${lp.toFixed(1)}<
 function sup(n) { const m = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" }; return String(n).split("").map(c => m[c] ?? c).join(""); }
 
 // ---------- panel B: Ellingham ----------
+// One line per element (the alloy line, at the metal's activity), the gas curve, and the furnace temperature.
+// Clicking an element focuses it: its stability fields are shaded and the gap to the gas is annotated.
 function drawEll() {
+  // controls
+  const tabs = $("ellTabs"); tabs.innerHTML = "";
+  if (S.ellFocus && !C.els.includes(S.ellFocus)) S.ellFocus = null;
+  const mk = (label, on, fn, title) => { const b = document.createElement("button"); b.className = "btn" + (on ? " on" : ""); b.textContent = label; if (title) b.title = title; b.onclick = fn; tabs.appendChild(b); return b; };
+  mk("All elements", !S.ellFocus, () => { S.ellFocus = null; drawEll(); });
+  for (const e of C.els) { const b = mk(e, S.ellFocus === e, () => { S.ellFocus = e; drawEll(); }); b.style.borderColor = EL[e].color; if (S.ellFocus !== e) b.style.color = EL[e].color; }
+  const opts = $("ellOpts"); opts.innerHTML = "";
+  const tog = (key, label) => { const l = document.createElement("label"); l.innerHTML = `<input type="checkbox" ${S[key] ? "checked" : ""}> ${label}`; l.querySelector("input").onchange = ev => { S[key] = ev.target.checked; drawEll(); }; opts.appendChild(l); };
+  tog("ellStd", "pure-metal lines (a = 1)"); tog("ellHigher", "higher oxides (Fe₃O₄, Fe₂O₃, ...)"); tog("ellRay", "p(O₂) ray from O");
+
   const s = $("ell"); s.innerHTML = "";
-  const W = 660, H = 500, m = { l: 62, r: 78, t: 14, b: 44 };
-  let lowest = dG("H2O", 298.15); for (const e of C.els) lowest = Math.min(lowest, dG(EL[e].first, 298.15));
-  const ymin = Math.min(-500, Math.floor((lowest - 60) / 100) * 100);
-  const A = axes(s, { W, H, m, x0: -273.15, x1: 1600, y0: ymin, y1: 0, xt: [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600], yt: [-1200, -1100, -1000, -900, -800, -700, -600, -500, -400, -300, -200, -100, 0].filter(v => v >= ymin), xl: "Temperature (°C); left edge is 0 K", yl: "ΔG° or RT ln p(O₂) (kJ per mol O₂)" });
+  const W = 660, H = 470, m = { l: 62, r: 70, t: 14, b: 44 };
+  const T = C.T, Tf = S.Tf, F = S.ellFocus;
+  // true metal/oxide boundary at the alloy activity (for Fe below about 570 °C this is Fe/Fe3O4, not Fe/FeO)
+  const effLine = (e, TT) => analyze(e, C.x[e], TT, 0).muEq;
+  const firstOx = (e, TT) => analyze(e, C.x[e], TT, 0).all[1].ph;
+  const fmtNu = v => Math.abs(v - 4 / 3) < 1e-6 ? "4/3" : Math.abs(v - 1.5) < 1e-6 ? "3/2" : String(+v.toFixed(3));
+  // y range: just what is drawn, rounded to 100 kJ
+  let lo = Math.min(C.muGasAt(298.15), C.muGasAt(1873.15)), hi = -100;
+  for (const e of C.els) for (const TT of [298.15, 1873.15]) { lo = Math.min(lo, analyze(e, 1, TT, 0).muEq); hi = Math.max(hi, effLine(e, TT)); }
+  const ymin = Math.floor((lo - 40) / 100) * 100, ymax = Math.min(0, Math.ceil((hi + 40) / 100) * 100);
+  const yt = []; for (let v = ymin; v <= ymax; v += 100) yt.push(v);
+  const A = axes(s, { W, H, m, x0: -273.15, x1: 1600, y0: ymin, y1: ymax, xt: [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600], yt, xl: "Temperature (°C); left edge is 0 K", yl: "ΔG or RT ln p(O₂) (kJ per mol O₂)" });
   const lg = el("g", { "clip-path": clipRect(s, "eclip", m.l, m.t, W - m.l - m.r, H - m.t - m.b) }, s);
-  const Tf = S.Tf, T = C.T;
-  // furnace T line
-  el("line", { x1: A.sx(Tf), x2: A.sx(Tf), y1: A.sy(ymin), y2: A.sy(0), stroke: "#c0392b", "stroke-width": 1, "stroke-dasharray": "4 4" }, lg);
   const curve = (f, Tmin = 298.15, Tmax = 1873.15) => { const pts = []; for (let TT = Tmin; TT <= Tmax; TT += 10) pts.push([A.sx(TT - 273.15), A.sy(f(TT))]); return pts; };
-  // H2O standard
-  poly(curve(TT => dG("H2O", TT)), { stroke: "#2b2b2b", "stroke-width": 1.4 }, lg);
-  const labs = [];
-  labs.push({ y: dG("H2O", 1873.15), t: "H₂/H₂O", c: "#2b2b2b" });
-  // element lines
-  for (const e of C.els) {
-    const E = EL[e];
-    for (const id of E.lines) {
-      const main = id === E.first;
-      poly(curve(TT => dG(id, TT)), { stroke: E.color, "stroke-width": main ? 2.2 : 1.2, opacity: main ? 1 : 0.6 }, lg);
-      if (main) labs.push({ y: dG(id, 1873.15), t: `${e}/${E.phases[0].f}`, c: E.color });
-    }
-    const a = C.x[e];
-    if (a < 0.999) poly(curve(TT => dG(E.first, TT) - E.nu * R * TT * Math.log(a)), { stroke: E.color, "stroke-width": 2, "stroke-dasharray": "6 4" }, lg);
-    // marker at furnace T on the effective line
-    const yEq = C.res[e].muEq;
-    el("circle", { cx: A.sx(Tf), cy: A.sy(yEq), r: 4.5, fill: C.res[e].stable ? "#fff" : E.color, stroke: E.color, "stroke-width": 2 }, lg);
+
+  // focused element: shade oxide-stable (above its line) and metal-stable (below) fields
+  if (F) {
+    const E = EL[F], top = curve(TT => effLine(F, TT));
+    const xl = A.sx(25), xr = A.sx(1600);
+    el("path", { d: `M${xl},${A.sy(ymax)} L${top.map(p => p.join(",")).join(" L")} L${xr},${A.sy(ymax)} Z`, fill: mix(E.phases[0].c, "#ffffff", 0.78) }, lg);
+    el("path", { d: `M${xl},${A.sy(ymin)} L${top.map(p => p.join(",")).join(" L")} L${xr},${A.sy(ymin)} Z`, fill: "#f1f3f5" }, lg);
+    const yo = (A.sy(ymax) + A.sy(effLine(F, 473.15))) / 2, ym = (A.sy(ymin) + A.sy(effLine(F, 1573.15))) / 2;
+    el("text", { x: A.sx(200), y: yo, "font-size": 14, "font-weight": 650, fill: "#333", "text-anchor": "middle", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke", opacity: 0.85 }, lg, E.phases.length > 1 ? `${F} oxides stable` : `${E.phases[0].f} stable`);
+    el("text", { x: A.sx(1300), y: ym, "font-size": 14, "font-weight": 650, fill: "#555", "text-anchor": "middle", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke", opacity: 0.85 }, lg, `${F} (metal) stable`);
   }
-  // gas: RT ln pO2 vs T for this H2/H2O, and the pO2 ray from O
-  const gasPts = []; for (let TT = 10; TT <= 1873.15; TT += 10) gasPts.push([A.sx(TT - 273.15), A.sy(C.muGasAt(TT))]);
-  poly(gasPts, { stroke: "#1f6fd1", "stroke-width": 2.4 }, lg);
-  el("line", { x1: A.sx(-273.15), y1: A.sy(0), x2: A.sx(1600), y2: A.sy(C.mu / T * (1873.15)), stroke: "#999", "stroke-width": 1.2 }, lg);
-  el("circle", { cx: A.sx(-273.15), cy: A.sy(0), r: 4, fill: "#222" }, s); el("text", { x: A.sx(-273.15) + 6, y: A.sy(0) + 14, "font-size": 12, "font-weight": 700 }, s, "O");
-  const yH = RX.H2O.fit.A; el("circle", { cx: A.sx(-273.15), cy: A.sy(yH), r: 4, fill: "#222" }, s); el("text", { x: A.sx(-273.15) + 6, y: A.sy(yH) + 14, "font-size": 12, "font-weight": 700 }, s, "H");
+  // furnace temperature
+  el("line", { x1: A.sx(Tf), x2: A.sx(Tf), y1: A.sy(ymin), y2: A.sy(ymax), stroke: "#c0392b", "stroke-width": 1, "stroke-dasharray": "4 4" }, lg);
+  el("text", { x: A.sx(Tf) + 4, y: A.sy(ymin) - 6, "font-size": 11.5, fill: "#c0392b" }, lg, `furnace ${Tf} °C`);
+
+  const labs = [];
+  for (const e of C.els) {
+    const E = EL[e], dim = F && F !== e, a = C.x[e];
+    const op = dim ? 0.18 : 1;
+    if (S.ellHigher || (F === e && S.ellHigher)) for (const id of E.lines) if (id !== E.first)
+      poly(curve(TT => dG(id, TT)), { stroke: E.color, "stroke-width": 1.2, opacity: dim ? 0.12 : 0.55, "stroke-dasharray": "2 3" }, lg);
+    if ((S.ellStd || F === e) && a < 0.999)
+      poly(curve(TT => analyze(e, 1, TT, 0).muEq), { stroke: E.color, "stroke-width": 1.3, opacity: dim ? 0.12 : 0.6, "stroke-dasharray": "6 4" }, lg);
+    const ln = poly(curve(TT => effLine(e, TT)), { stroke: E.color, "stroke-width": F === e ? 3.2 : 2.4, opacity: op, style: "cursor:pointer" }, lg);
+    ln.onclick = () => { S.ellFocus = F === e ? null : e; drawEll(); };
+    el("title", {}, ln, `${e} / ${firstOx(e, T).f} at a(${e}) = ${a.toFixed(3)}. Click to focus.`);
+    const yEq = C.res[e].muEq;
+    el("circle", { cx: A.sx(Tf), cy: A.sy(yEq), r: 4.5, fill: C.res[e].stable ? "#fff" : E.color, stroke: E.color, "stroke-width": 2, opacity: op }, lg);
+    labs.push({ y: effLine(e, 1873.15), t: `${e}/${firstOx(e, 1873.15).f}`, c: E.color, op, e });
+  }
+  // gas
+  poly(curve(TT => C.muGasAt(TT), 10), { stroke: "#1f6fd1", "stroke-width": 3 }, lg);
+  labs.push({ y: C.muGasAt(1873.15), t: "this gas", c: "#1f6fd1", op: 1 });
+  if (S.ellRay) {
+    el("line", { x1: A.sx(-273.15), y1: A.sy(0), x2: A.sx(1600), y2: A.sy(C.mu / T * 1873.15), stroke: "#999", "stroke-width": 1.2 }, lg);
+    el("text", { x: A.sx(-273.15) + 6, y: A.sy(0) + 14, "font-size": 12, "font-weight": 700 }, lg, "O");
+  }
+  // focus annotation: arrow from element line to gas point at the furnace temperature
+  if (F) {
+    const r = C.res[F], y1 = A.sy(r.muEq), y2 = A.sy(C.mu), x = A.sx(Tf) - 10;
+    if (Math.abs(y2 - y1) > 6) {
+      el("line", { x1: x, x2: x, y1, y2, stroke: "#222", "stroke-width": 1.5 }, lg);
+      el("path", { d: `M${x - 4},${y2 + (y2 > y1 ? -7 : 7)} L${x},${y2} L${x + 4},${y2 + (y2 > y1 ? -7 : 7)}`, fill: "none", stroke: "#222", "stroke-width": 1.5 }, lg);
+    }
+    el("text", { x: x - 6, y: (y1 + y2) / 2 + 4, "font-size": 12.5, "text-anchor": "end", "font-weight": 700, fill: r.stable ? "#b4441f" : "#2b7a3d", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, lg,
+      `${r.drive > 0 ? "+" : "−"}${Math.abs(r.drive).toFixed(0)} kJ: ${r.stable ? "oxidizes" : "stays metal"}`);
+  }
   el("circle", { cx: A.sx(Tf), cy: A.sy(C.mu), r: 6.5, fill: "#1f6fd1", stroke: "#fff", "stroke-width": 1.5 }, lg);
-  el("text", { x: A.sx(Tf) + 8, y: A.sy(C.mu) - 10, "font-size": 12, fill: "#1f6fd1", "font-weight": 700, stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, lg).innerHTML = `gas: p(O₂) = ${svgPow(C.logpO2)}atm`;
-  // right-side labels, de-overlapped
-  labs.sort((a, b) => a.y - b.y); let prev = -1e9;
-  for (const L of labs) { let y = A.sy(L.y); if (y < prev + 14) y = prev + 14; prev = y; el("text", { x: W - m.r + 4, y: y + 4, "font-size": 12, fill: L.c, "font-weight": 650 }, s, L.t); }
+  // right-edge labels, de-overlapped
+  labs.sort((a, b) => A.sy(a.y) - A.sy(b.y)); let prev = -1e9;
+  for (const L of labs) { let y = A.sy(L.y); if (y < prev + 14) y = prev + 14; prev = y;
+    const t = el("text", { x: W - m.r + 4, y: y + 4, "font-size": 12, fill: L.c, "font-weight": 650, opacity: Math.max(L.op, 0.35), style: L.e ? "cursor:pointer" : "" }, s, L.t);
+    if (L.e) t.onclick = () => { S.ellFocus = F === L.e ? null : L.e; drawEll(); }; }
+
   // text
-  let t = `<p>At ${Tf} °C the gas sets <span class="eq">RT ln p<sub>O₂</sub> = ΔG°<sub>H₂O</sub> + 2RT ln(p<sub>H₂O</sub>/p<sub>H₂</sub>) = ${C.mu.toFixed(1)} kJ</span></p>
-  <p>A metal oxidizes when this point (blue dot) lies above its line, because then ΔG = ΔG° − RT ln p<sub>O₂</sub> &lt; 0 for oxidation. For a metal dissolved in the alloy at activity a<sub>M</sub>, the line rises by −ν<sub>M</sub>RT ln a<sub>M</sub> (dashed): diluting a metal makes it harder to oxidize, but only logarithmically.</p>
-  <table class="ptable"><tr><th>Reaction (per mol O₂)</th><th>ΔG°</th><th>ΔG at a<sub>M</sub></th><th>H₂/H₂O eq.</th><th></th></tr>`;
-  for (const e of C.els) { const E = EL[e], r = C.res[e]; const g0 = dG(E.first, T); const ratio = Math.exp(-(r.muEq - dG("H2O", T)) / (2 * R * T));
-    t += `<tr><td>${RX[E.first].eq}</td><td>${g0.toFixed(0)}</td><td>${r.muEq.toFixed(0)}</td><td>${sci(ratio)}</td><td class="${r.stable ? "ox" : "met"}">${r.stable ? "oxidizes" : "reduced"}</td></tr>`; }
-  t += `</table><p class="muted">The gas here has H₂/H₂O = ${sci(C.ratio)}. A metal stays bright when the gas ratio is larger than its equilibrium ratio. Follow the blue curve to see the same gas at other temperatures: because the H₂/H₂O line is shallower than the metal-oxide lines, a fixed gas mixture becomes more reducing as T rises.</p>`;
+  let t;
+  if (!F) {
+    t = `<p>Each colored line is the oxidation of one element, written per mol O₂, for the metal at its activity in this alloy: ΔG = ΔG° − ν<sub>M</sub>RT ln a<sub>M</sub>. The blue curve is the oxygen potential of this gas, RT ln p<sub>O₂</sub> = ΔG°<sub>H₂O</sub> + 2RT ln(p<sub>H₂O</sub>/p<sub>H₂</sub>), at every temperature.</p>
+    <p><b>Rule:</b> at the furnace temperature, every element whose line lies <i>below</i> the blue dot oxidizes; every element whose line lies <i>above</i> it stays metallic.</p>
+    <p>At ${Tf} °C: ${C.els.map(e => `<span class="${C.res[e].stable ? "ox" : "met"}">${e} ${C.res[e].stable ? "oxidizes" : "stays metal"}</span>`).join(", ")}.</p>
+    <p class="muted">Click a line, its label, or a button above to focus on one element.</p>`;
+  } else {
+    const E = EL[F], r = C.res[F], a = C.x[F], ox = r.all[1].ph, nu = 2 / ox.y;
+    const shift = -nu * R * T * Math.log(a), g0 = r.muEq - shift;
+    const ratio = Math.exp(-(r.muEq - dG("H2O", T)) / (2 * R * T));
+    t = `<p><b>${F} / ${ox.f}</b> equilibrium at ${Tf} °C (${fmtNu(nu)} mol ${F} per mol O₂)</p>
+    <table class="ptable">
+      <tr><td>ΔG° (pure ${F}, a = 1)</td><td>${g0.toFixed(1)} kJ</td></tr>
+      <tr><td>activity shift −ν RT ln a, a<sub>${F}</sub> = ${a.toFixed(3)}, ν = ${fmtNu(nu)}</td><td>${shift >= 0 ? "+" : ""}${shift.toFixed(1)} kJ</td></tr>
+      <tr><td>alloy line, ΔG°  − ν RT ln a</td><td><b>${r.muEq.toFixed(1)} kJ</b></td></tr>
+      <tr><td>gas, RT ln p<sub>O₂</sub></td><td><b>${C.mu.toFixed(1)} kJ</b></td></tr>
+      <tr><td>difference (gas − line)</td><td class="${r.stable ? "ox" : "met"}">${r.drive >= 0 ? "+" : ""}${r.drive.toFixed(1)} kJ</td></tr>
+    </table>
+    <p>The gas point lies ${r.stable ? "above" : "below"} the ${F} line, in the <b>${r.stable ? phaseLabel(r.stable, F) : F + " (metal)"}</b> field, so ${F} ${r.stable ? "oxidizes" : "stays metallic"}.</p>
+    <p>${F} and ${ox.f} coexist at H₂/H₂O = ${sci(ratio)}; this gas has ${sci(C.ratio)}. ${r.stable ? `To reduce ${ox.f} at ${Tf} °C, raise the ratio above ${sci(ratio)}: a colder saturator or more H₂.` : `A gas with a ratio below ${sci(ratio)} would oxidize ${F} at this temperature.`}</p>
+    <p class="muted">Dashed: the same reaction for pure ${F}. ${a < 0.999 ? `Diluting ${F} to x = ${a.toFixed(3)} raises the line by ${shift.toFixed(1)} kJ, making ${F} slightly harder to oxidize.` : ""}${F === "Fe" ? " The Fe line kinks near 570 °C: below it the first oxide is Fe₃O₄, because wüstite is unstable." : ""} Follow the blue curve leftward: at lower temperature the same gas sits higher relative to the metal lines, so it is more oxidizing.</p>`;
+  }
   $("ellText").innerHTML = t;
 }
 

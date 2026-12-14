@@ -13,7 +13,7 @@ which decides which elements of the alloy oxidize. Students set p(H2), T_sat, T 
 ## Panels
 
 - **A. Saturator (unary equilibrium):** the water P-T diagram with the liquid-vapor, solid-vapor and melting lines, the saturator state point, and a Clausius-Clapeyron view (ln p vs 1/T) with the local enthalpy of vaporization or sublimation.
-- **B. Furnace (reactive equilibrium):** an Ellingham diagram of the charged elements with activity-shifted lines for the alloy, the gas oxygen potential at every T, and equilibrium H2/H2O ratios.
+- **B. Furnace (reactive equilibrium):** a simplified Ellingham diagram: one line per charged element (its metal/first-oxide boundary at the alloy activity), the gas oxygen potential at every T, and the furnace temperature. Clicking an element focuses it: its metal and oxide fields are shaded, the gap to the gas is annotated, and a worked table gives ΔG°, the activity shift, and the equilibrium H2/H2O ratio. Pure-metal lines, higher oxides, and the p(O2) ray are optional overlays.
 - **C. Product (phase equilibrium):** M-O predominance diagrams (log p(O2) vs T) for each element, the idealized oxide-scale sequence with its p(O2) profile, and a schematic Fe-Cr phase diagram for the bulk.
 
 ## Model and data
