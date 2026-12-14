@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Foundry: Selective Oxidation in H₂/H₂O</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface: #ffffff; --border: #dcdcd8; --text: #191919; --text2: #5f5f5b;
+  --grid: #e4e4e1; --axis: #7d7d79; --accent: #1f6fd1; --warn: #b4441f; --ok: #2b7a3d; --chip: #f0f0ee;
+  --h2: #ffffff; --h2o: #2f7fd8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); }
+header { padding: 14px 20px 6px; max-width: 1400px; margin: 0 auto; }
+header h1 { margin: 0; font-size: 21px; font-weight: 650; }
+header .course { font-size: 13px; font-weight: 600; color: var(--text2); margin-top: 2px; }
+header .sub { color: var(--text2); font-size: 13px; margin-top: 4px; max-width: 980px; }
+a { color: var(--accent); }
+main { max-width: 1400px; margin: 0 auto; padding: 8px 20px 40px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.card h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text2); margin: 0 0 8px; font-weight: 650; }
+.top { display: grid; grid-template-columns: 300px 1fr; gap: 12px; align-items: start; }
+@media (max-width: 980px) { .top { grid-template-columns: 1fr; } }
+.ctl { margin-bottom: 12px; }
+.ctl label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.ctl label .v { font-variant-numeric: tabular-nums; color: var(--accent); }
+.ctl input[type=range] { width: 100%; margin: 4px 0 0; }
+.ctl .note { font-size: 11.5px; color: var(--text2); }
+select, input[type=number] { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); }
+table.charge { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.charge td { padding: 2px 3px; }
+table.charge input[type=number] { width: 64px; text-align: right; }
+table.charge .bal { color: var(--text2); font-size: 12px; }
+table.charge .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; border: 1px solid #0003; vertical-align: -1px; }
+.btn { font: inherit; font-size: 12.5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--chip); cursor: pointer; }
+.btn.on { background: var(--text); color: #fff; border-color: var(--text); }
+.scene svg { width: 100%; height: auto; display: block; }
+svg text { font-family: inherit; }
+.verdict { font-size: 15px; padding: 8px 4px 2px; }
+.verdict b { font-weight: 650; }
+.readouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 980px) { .readouts { grid-template-columns: 1fr; } }
+.readouts table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.readouts td, .ptable td, .ptable th { padding: 2px 6px 2px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.readouts td:last-child { text-align: right; font-weight: 600; }
+.ptable { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; width: 100%; }
+.ptable th { text-align: left; color: var(--text2); font-weight: 600; }
+.ox { color: var(--warn); font-weight: 650; }
+.met { color: var(--ok); font-weight: 650; }
+details.card > summary { cursor: pointer; font-size: 16px; font-weight: 650; list-style: none; }
+details.card > summary::before { content: "+"; display: inline-block; width: 18px; color: var(--text2); }
+details.card[open] > summary::before { content: "\2212"; }
+details.card > summary .s2 { font-size: 13px; font-weight: 400; color: var(--text2); margin-left: 6px; }
+.pgrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; margin-top: 10px; }
+@media (max-width: 980px) { .pgrid { grid-template-columns: 1fr; } }
+.pgrid svg { width: 100%; height: auto; display: block; }
+.explain { font-size: 13.5px; }
+.explain p { margin: 0 0 8px; }
+.eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 15px; background: var(--chip); padding: 4px 8px; border-radius: 6px; display: inline-block; margin: 2px 0 6px; }
+.muted { color: var(--text2); font-size: 12.5px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.try { font-size: 13px; color: var(--text2); }
+.try li { margin: 2px 0; }
+h3 { font-size: 14px; margin: 14px 0 6px; }
+.caveat { font-size: 12px; color: var(--text2); border-left: 3px solid var(--border); padding-left: 8px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Virtual Foundry: selective oxidation of steel in a controlled H₂/H₂O atmosphere</h1>
+  <div class="course">Companion to 27-798 Thermodynamics of Materials, Carnegie Mellon University</div>
+  <div class="sub">Hydrogen bubbles through water (or flows over ice) in a saturator, picks up water vapor, and carries that fixed H₂/H₂O ratio into a furnace. The ratio sets the oxygen potential, and the oxygen potential decides which elements of the alloy oxidize. Set the four knobs, watch the process, then open the panels below to work through each equilibrium. The Ellingham data are shared with the <a href="https://oconnor-lab.github.io/ellingham-explorer/">Ellingham Diagram Explorer</a>.</div>
+</header>
+<main>
+<div class="top">
+  <section class="card controls">
+    <h2>1. Gas supply</h2>
+    <div class="ctl">
+      <label><span>H₂ pressure, p<sub>H₂</sub></span> <span class="v" id="vPH2"></span></label>
+      <input type="range" id="sPH2" min="-2" max="1" step="0.01" value="0">
+      <div class="note">Partial pressure of H₂ leaving the regulator (log scale).</div>
+    </div>
+    <div class="ctl">
+      <label><span>Saturator temperature, T<sub>sat</sub></span> <span class="v" id="vTsat"></span></label>
+      <input type="range" id="sTsat" min="-80" max="99" step="0.5" value="0">
+      <div class="note">The gas leaves saturated with H₂O at this temperature (its dew point, or frost point below 0 °C).</div>
+    </div>
+    <h2>2. Furnace</h2>
+    <div class="ctl">
+      <label><span>Furnace temperature, T</span> <span class="v" id="vTf"></span></label>
+      <input type="range" id="sTf" min="300" max="1500" step="5" value="1000">
+    </div>
+    <h2>3. Charge (wt%)</h2>
+    <div class="ctl">
+      <select id="preset" style="width:100%"></select>
+    </div>
+    <table class="charge" id="charge"></table>
+    <div class="ctl note" style="margin-top:6px">Balance element: <select id="balance"></select></div>
+    <div class="ctl" style="margin-top:8px"><button class="btn" id="pause">Pause animation</button></div>
+  </section>
+
+  <section class="card scene">
+    <svg id="scene" viewBox="0 0 1000 490" role="img" aria-label="Schematic of the gas train: hydrogen cylinder, water saturator, heated line, tube furnace with sample, and a cross-section of the sample surface."></svg>
+    <div class="verdict" id="verdict"></div>
+    <div class="muted">Bubble and particle colors use a log scale of the H₂O mole fraction so that dry gases stay visible. Oxide thicknesses in the cross-section are schematic; the order of the layers is the thermodynamic prediction.</div>
+  </section>
+</div>
+
+<section class="card readouts" id="readouts"></section>
+
+<section class="card">
+  <h2>Things to try</h2>
+  <ol class="try">
+    <li>Charge pure Fe at 1000 °C. Find the saturator temperature at which the surface turns from oxidized to bright. Check your answer with the Fe/FeO equilibrium ratio in panel B.</li>
+    <li>Switch to Fe-17Cr (430). Find a dew point where Cr₂O₃ forms but Fe stays metallic: that is selective oxidation. How cold must the saturator be to keep even Cr bright (a "bright anneal")?</li>
+    <li>Hold the saturator fixed and lower the furnace temperature. Why does the same gas become more oxidizing for Cr at low temperature? Compare the slopes in panel B.</li>
+    <li>Raise p<sub>H₂</sub> tenfold at fixed T<sub>sat</sub>. What happens to the ratio, and why does the furnace pressure itself not matter?</li>
+    <li>Compare Fe-5Cr, Fe-12Cr and Fe-17Cr in the same gas. Where does the dashed (alloy) Cr line move in panel B, and does it change the verdict?</li>
+  </ol>
+</section>
+
+<details class="card" id="pA">
+  <summary>A. Saturator: liquid-vapor and solid-vapor equilibrium of water <span class="s2">How the saturator temperature fixes p<sub>H₂O</sub>, and so the H₂/H₂O ratio</span></summary>
+  <div class="pgrid">
+    <div>
+      <div class="tabs"><button class="btn on" id="uPT">p vs T</button><button class="btn" id="uCC">ln p vs 1/T (Clausius-Clapeyron)</button></div>
+      <svg id="unary" viewBox="0 0 640 430"></svg>
+    </div>
+    <div class="explain" id="unaryText"></div>
+  </div>
+</details>
+
+<details class="card" id="pB">
+  <summary>B. Furnace: reactive equilibrium on the Ellingham diagram <span class="s2">Which oxides the gas can form or reduce at T</span></summary>
+  <div class="pgrid">
+    <div><svg id="ell" viewBox="0 0 660 500"></svg>
+      <div class="muted">Solid lines: standard ΔG° for pure metal and pure oxide. Dashed: the same reaction for the metal at its activity in the alloy, ΔG° − ν<sub>M</sub>RT ln a<sub>M</sub>. Blue curve: RT ln p<sub>O₂</sub> of this gas at every T. Gray ray from O: the gas p<sub>O₂</sub> at the furnace temperature.</div>
+    </div>
+    <div class="explain" id="ellText"></div>
+  </div>
+</details>
+
+<details class="card" id="pC">
+  <summary>C. Product: phase equilibrium of the surface and the bulk <span class="s2">Predominance diagrams, the oxide-scale sequence, and the Fe-Cr phase diagram</span></summary>
+  <h3>Predominance diagram: stable phase of each element vs T and p<sub>O₂</sub></h3>
+  <div class="tabs" id="predTabs"></div>
+  <div class="pgrid">
+    <div><canvas id="predC" width="1280" height="900" style="width:100%;height:auto;display:block"></canvas></div>
+    <div class="explain" id="predText"></div>
+  </div>
+  <h3>Oxide scale: phase sequence and oxygen potential from metal to gas</h3>
+  <div class="pgrid">
+    <div><svg id="scale" viewBox="0 0 640 360"></svg></div>
+    <div class="explain" id="scaleText"></div>
+  </div>
+  <h3>Bulk: Fe-Cr phase diagram (schematic)</h3>
+  <div class="pgrid">
+    <div><svg id="fecr" viewBox="0 0 640 440"></svg></div>
+    <div class="explain" id="fecrText"></div>
+  </div>
+</details>
+
+<section class="card muted">
+  <b>Model.</b> Ideal gases; the saturator reaches equilibrium; the gas flows in excess, so the sample does not change its composition. Vapor pressure of water and sublimation pressure of ice from the IAPWS correlations (Wagner and Pruss 2002; Wagner, Riethmann, Feistel and Harvey 2011). Reaction free energies from NIST-JANAF, with FactSage FactPS values for wüstite FeO and NiO; MnO is approximate (see the <a href="https://oconnor-lab.github.io/ellingham-explorer/">Ellingham explorer</a> for sources). Metals in the alloy are an ideal solution (a<sub>M</sub> = x<sub>M</sub>); oxides are pure, so mixed oxides such as FeCr₂O₄ spinel and (Fe,Mn)O are not modeled. The tool predicts which phases are stable, not how fast they grow: whether a solute oxide forms an outer skin or internal precipitates depends on diffusion (Wagner's criterion), which is outside the model.
+</section>
+</main>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+// ---------- constants and data ----------
+const R = 0.008314462618; // kJ/mol/K
+const LN10 = Math.log(10);
+const RX = {};
+for (const r of window.ELLINGHAM_DATA.reactions) RX[r.id] = r;
+function dG(id, T) { // kJ per mol O2 at T (K), piecewise linear in the tabulated points
+  const p = RX[id].pts;
+  let i = 0;
+  if (T <= p[0][0]) i = 0;
+  else if (T >= p[p.length - 1][0]) i = p.length - 2;
+  else while (i < p.length - 2 && p[i + 1][0] < T) i++;
+  const [T0, g0] = p[i], [T1, g1] = p[i + 1];
+  return g0 + (g1 - g0) * (T - T0) / (T1 - T0);
+}
+
+// Elements: molar mass, oxide phases (g = kJ per mol M relative to pure M + O2 at 1 atm; y = O per M)
+const EL = {
+  Fe: { M: 55.845, color: "#8a8f96", first: "FeO", nu: 2, lines: ["FeO", "Fe3O4m", "Fe3O4", "Fe2O3"], phases: [
+    { id: "FeO", f: "FeO", y: 1, g: T => dG("FeO", T) / 2, c: "#4d4038" },
+    { id: "Fe3O4", f: "Fe₃O₄", y: 4 / 3, g: T => dG("Fe3O4m", T) / 1.5, c: "#22252a" },
+    { id: "Fe2O3", f: "Fe₂O₃", y: 1.5, g: T => dG("Fe3O4m", T) / 1.5 + dG("Fe2O3", T) / 12, c: "#a3402a" } ] },
+  Cr: { M: 51.996, color: "#4f8a4a", first: "Cr2O3", nu: 4 / 3, lines: ["Cr2O3"], phases: [
+    { id: "Cr2O3", f: "Cr₂O₃", y: 1.5, g: T => dG("Cr2O3", T) * 0.75, c: "#3f7d3a" } ] },
+  Ni: { M: 58.693, color: "#b0a77a", first: "NiO", nu: 2, lines: ["NiO"], phases: [
+    { id: "NiO", f: "NiO", y: 1, g: T => dG("NiO", T) / 2, c: "#7d9a5c" } ] },
+  Mn: { M: 54.938, color: "#9c7bb0", first: "MnO", nu: 2, lines: ["MnO"], phases: [
+    { id: "MnO", f: "MnO", y: 1, g: T => dG("MnO", T) / 2, c: "#5f9e86" } ] },
+  Si: { M: 28.085, color: "#6b7fa8", first: "SiO2", nu: 1, lines: ["SiO2"], phases: [
+    { id: "SiO2", f: "SiO₂", y: 2, g: T => dG("SiO2", T), c: "#dbe6f0" } ] },
+  Mo: { M: 95.95, color: "#8a6a9c", first: "MoO2", nu: 1, lines: ["MoO2"], phases: [
+    { id: "MoO2", f: "MoO₂", y: 2, g: T => dG("MoO2", T), c: "#6b4c7a" } ] },
+  Al: { M: 26.982, color: "#c0c4cc", first: "Al2O3", nu: 4 / 3, lines: ["Al2O3"], phases: [
+    { id: "Al2O3", f: "Al₂O₃", y: 1.5, g: T => dG("Al2O3", T) * 0.75, c: "#efe8d8" } ] },
+  Ti: { M: 47.867, color: "#9aa3ad", first: "TiO2", nu: 1, lines: ["TiO2"], phases: [
+    { id: "TiO2", f: "TiO₂", y: 2, g: T => dG("TiO2", T), c: "#f4eef8" } ] },
+  Co: { M: 58.933, color: "#7d8fa6", first: "CoO", nu: 2, lines: ["CoO", "Co3O4"], phases: [
+    { id: "CoO", f: "CoO", y: 1, g: T => dG("CoO", T) / 2, c: "#56604a" },
+    { id: "Co3O4", f: "Co₃O₄", y: 4 / 3, g: T => dG("CoO", T) / 2 + dG("Co3O4", T) / 6, c: "#1d2433" } ] },
+  Cu: { M: 63.546, color: "#c07a4a", first: "Cu2O", nu: 4, lines: ["Cu2O", "CuO"], phases: [
+    { id: "Cu2O", f: "Cu₂O", y: 0.5, g: T => dG("Cu2O", T) / 4, c: "#b3392f" },
+    { id: "CuO", f: "CuO", y: 1, g: T => dG("Cu2O", T) / 4 + dG("CuO", T) / 4, c: "#262626" } ] },
+};
+const ORDER = ["Fe", "Cr", "Ni", "Mn", "Si", "Mo", "Al", "Ti", "Co", "Cu"];
+const LINE_LABEL = { FeO: "2Fe + O₂ = 2FeO", Fe3O4m: "3/2Fe + O₂ = 1/2Fe₃O₄", Fe3O4: "6FeO + O₂ = 2Fe₃O₄", Fe2O3: "4Fe₃O₄ + O₂ = 6Fe₂O₃" };
+
+const PRESETS = [
+  { name: "Pure Fe", bal: "Fe", w: {} },
+  { name: "Fe-5Cr", bal: "Fe", w: { Cr: 5 } },
+  { name: "Fe-12Cr (edge of stainless)", bal: "Fe", w: { Cr: 12 } },
+  { name: "430 ferritic, Fe-17Cr (nominal)", bal: "Fe", w: { Cr: 17, Mn: 0.5, Si: 0.5 } },
+  { name: "304 austenitic, Fe-18Cr-8Ni (nominal)", bal: "Fe", w: { Cr: 18, Ni: 8, Mn: 1.5, Si: 0.5 } },
+  { name: "316 austenitic, Fe-17Cr-12Ni-2.5Mo (nominal)", bal: "Fe", w: { Cr: 17, Ni: 12, Mo: 2.5, Mn: 1.5, Si: 0.5 } },
+  { name: "Pure Ni", bal: "Ni", w: {} },
+  { name: "Pure Cu", bal: "Cu", w: {} },
+];
+
+// ---------- water: IAPWS saturation and sublimation ----------
+function pLiqPa(T) { const Tc = 647.096, pc = 22.064e6, t = 1 - T / Tc;
+  const a = [-7.85951783, 1.84408259, -11.7866497, 22.6807411, -15.9618719, 1.80122502];
+  return pc * Math.exp(Tc / T * (a[0] * t + a[1] * t ** 1.5 + a[2] * t ** 3 + a[3] * t ** 3.5 + a[4] * t ** 4 + a[5] * t ** 7.5)); }
+function pIcePa(T) { const th = T / 273.16, a = [-21.2144006, 27.3203819, -6.10598130], b = [0.00333333333, 1.20666667, 1.70333333];
+  let s = 0; for (let i = 0; i < 3; i++) s += a[i] * th ** b[i]; return 611.657 * Math.exp(s / th); }
+function pMeltPa(T) { const th = T / 273.16; // IAPWS ice Ih melting curve, valid 251.165 to 273.16 K
+  return 611.657 * (1 - 0.626e6 * (1 - th ** -3) + 0.197135e6 * (1 - th ** 21.2)); }
+const ATM = 101325;
+function psatAtm(Tc) { const T = Tc + 273.15; return (Tc >= 0 ? pLiqPa(Math.max(T, 273.16)) : pIcePa(T)) / ATM; }
+
+// ---------- state ----------
+const S = { lpH2: 0, Tsat: 0, Tf: 1000, w: {}, on: {}, bal: "Fe", predEl: "Fe", unaryMode: "PT", paused: false };
+let C = {}; // computed
+
+function compute() {
+  const c = {};
+  c.pH2 = 10 ** S.lpH2; c.psat = psatAtm(S.Tsat); c.ice = S.Tsat < 0;
+  c.Ptot = c.pH2 + c.psat; c.yH2O = c.psat / c.Ptot; c.ratio = c.pH2 / c.psat;
+  c.T = S.Tf + 273.15;
+  c.muGasAt = T => dG("H2O", T) + 2 * R * T * Math.log(c.psat / c.pH2);
+  c.mu = c.muGasAt(c.T); c.logpO2 = c.mu / (R * c.T * LN10);
+  // composition
+  const w = {}; let sum = 0;
+  for (const e of ORDER) if (S.on[e] && e !== S.bal) { w[e] = Math.max(0, +S.w[e] || 0); sum += w[e]; }
+  w[S.bal] = Math.max(0, 100 - sum); c.w = w; c.overfull = sum > 100;
+  let nTot = 0; for (const e in w) nTot += w[e] / EL[e].M;
+  c.x = {}; for (const e in w) c.x[e] = nTot > 0 ? (w[e] / EL[e].M) / nTot : 0;
+  c.els = ORDER.filter(e => e in w && c.x[e] > 0);
+  c.res = {};
+  for (const e of c.els) c.res[e] = analyze(e, c.x[e], c.T, c.mu);
+  // layers: every oxide stable somewhere between the metal and the gas, ordered by the oxygen potential where it appears
+  c.layers = [];
+  for (const e of c.els) for (const s of c.res[e].seq) if (s.ph) c.layers.push({ el: e, ph: s.ph, lo: s.lo, hi: Math.min(s.hi, c.mu) });
+  c.layers.sort((a, b) => a.lo - b.lo);
+  c.layers.forEach((L, i) => { L.hi = i + 1 < c.layers.length ? c.layers[i + 1].lo : c.mu; });
+  c.base = c.els.reduce((a, b) => (c.x[a] >= c.x[b] ? a : b), c.els[0]);
+  C = c;
+}
+// walk the lower convex hull of g - (y/2) mu from metal upward; returns stable sequence with mu intervals
+function analyze(e, x, T, muGas) {
+  const el = EL[e];
+  const lnA = Math.log(Math.max(x, 1e-12));
+  const pts = [{ ph: null, y: 0, g: R * T * lnA }].concat(el.phases.map(p => ({ ph: p, y: p.y, g: p.g(T) })));
+  const seq = []; let cur = pts[0], lo = -Infinity;
+  while (true) {
+    let best = null, bestMu = Infinity;
+    for (const q of pts) if (q.y > cur.y) { const m = 2 * (q.g - cur.g) / (q.y - cur.y); if (m < bestMu) { bestMu = m; best = q; } }
+    if (!best) { seq.push({ ph: cur.ph, lo, hi: Infinity }); break; }
+    seq.push({ ph: cur.ph, lo, hi: bestMu }); lo = bestMu; cur = best;
+  }
+  const muEq = seq[0].hi; // metal / first oxide
+  const stable = seq.find(s => muGas >= s.lo && muGas < s.hi) || seq[seq.length - 1];
+  const exposed = seq.filter(s => s.lo < muGas);
+  return { seq: exposed, all: seq, muEq, stable: stable.ph, a: x, logpEq: muEq / (R * T * LN10), drive: muGas - muEq };
+}
+function stablePhaseAt(e, x, T, mu) { // for raster diagrams
+  const el = EL[e]; let best = null, bestG = R * T * Math.log(Math.max(x, 1e-12));
+  for (const p of el.phases) { const g = p.g(T) - p.y / 2 * mu; if (g < bestG) { bestG = g; best = p; } }
+  return best;
+}
+
+// ---------- formatting ----------
+function sci(v, d = 2) { if (!isFinite(v)) return "n/a"; if (v === 0) return "0"; const e = Math.floor(Math.log10(Math.abs(v)));
+  if (e >= -2 && e <= 4) return Math.abs(v) >= 100 ? Math.round(v).toString() : (+v.toPrecision(d + 1)).toString();
+  const m = v / 10 ** e; return `${m.toFixed(d - 1)}×10<sup>${e}</sup>`; }
+function pow10(lg, d = 1) { return `10<sup>${lg.toFixed(d)}</sup>`; }
+function fmtP(atm) { return atm >= 0.01 ? `${sci(atm)} atm` : `${sci(atm)} atm`; }
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
+function mix(a, b, t) { const pa = hex(a), pb = hex(b); return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(",")})`; }
+function hex(h) { if (h.startsWith("rgb")) return h.match(/\d+/g).map(Number); h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function glow(Tc) { const t = clamp((Tc - 450) / 1050, 0, 1); return t < 0.5 ? mix("#3a1a12", "#e2521c", t * 2) : mix("#e2521c", "#ffe7a3", (t - 0.5) * 2); }
+// log-scale visual weight of water: y = 1e-6 -> 0, y = 1 -> 1
+const wet = y => clamp((Math.log10(Math.max(y, 1e-12)) + 6) / 6, 0, 1);
+function phaseLabel(ph, e) { return ph ? ph.f : `${e} (metal)`; }
+
+// ---------- controls ----------
+function buildControls() {
+  const ps = $("preset");
+  PRESETS.forEach((p, i) => ps.appendChild(Object.assign(document.createElement("option"), { value: i, textContent: p.name })));
+  ps.onchange = () => applyPreset(PRESETS[+ps.value]);
+  const tb = $("charge"); tb.innerHTML = "";
+  const bal = $("balance");
+  for (const e of ORDER) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><input type="checkbox" id="on_${e}"></td><td><span class="sw" style="background:${EL[e].color}"></span> ${e}</td><td><input type="number" id="w_${e}" min="0" max="100" step="0.5"></td><td class="bal" id="b_${e}"></td>`;
+    tb.appendChild(tr);
+    bal.appendChild(Object.assign(document.createElement("option"), { value: e, textContent: e }));
+  }
+  for (const e of ORDER) {
+    $("on_" + e).onchange = ev => { S.on[e] = ev.target.checked; if (!S.on[S.bal]) { S.on[S.bal] = true; } update(); };
+    $("w_" + e).oninput = ev => { S.w[e] = +ev.target.value; if (S.w[e] > 0) S.on[e] = true; update(); };
+  }
+  bal.onchange = () => { S.bal = bal.value; S.on[S.bal] = true; update(); };
+  $("sPH2").oninput = ev => { S.lpH2 = +ev.target.value; update(); };
+  $("sTsat").oninput = ev => { S.Tsat = +ev.target.value; update(); };
+  $("sTf").oninput = ev => { S.Tf = +ev.target.value; update(); };
+  $("pause").onclick = () => { S.paused = !S.paused; $("pause").textContent = S.paused ? "Resume animation" : "Pause animation"; };
+  $("uPT").onclick = () => { S.unaryMode = "PT"; $("uPT").classList.add("on"); $("uCC").classList.remove("on"); drawUnary(); };
+  $("uCC").onclick = () => { S.unaryMode = "CC"; $("uCC").classList.add("on"); $("uPT").classList.remove("on"); drawUnary(); };
+}
+function applyPreset(p) {
+  S.bal = p.bal; S.w = {}; S.on = {}; $("preset").value = PRESETS.indexOf(p);
+  for (const e of ORDER) { S.w[e] = p.w[e] || 0; S.on[e] = e === p.bal || (p.w[e] || 0) > 0; }
+  update();
+}
+function syncControls() {
+  $("vPH2").textContent = `${sci(C.pH2).replace(/<[^>]+>/g, "")} atm`;
+  $("vPH2").innerHTML = `${sci(C.pH2)} atm`;
+  $("vTsat").textContent = `${S.Tsat.toFixed(1)} °C`;
+  $("vTf").textContent = `${S.Tf} °C (${(S.Tf + 273.15).toFixed(0)} K)`;
+  $("balance").value = S.bal;
+  for (const e of ORDER) {
+    $("on_" + e).checked = !!S.on[e];
+    const wi = $("w_" + e);
+    if (e === S.bal) { wi.style.display = "none"; $("b_" + e).textContent = `bal. ${C.w[e].toFixed(1)}`; }
+    else { wi.style.display = ""; if (document.activeElement !== wi) wi.value = S.w[e] || 0; wi.disabled = !S.on[e]; $("b_" + e).textContent = S.on[e] && C.x[e] ? `x = ${C.x[e].toFixed(3)}` : ""; }
+  }
+}
+
+// ---------- scene ----------
+const SC = {};
+function buildScene() {
+  const s = $("scene"); s.innerHTML = "";
+  const defs = el("defs", {}, s);
+  const lg = el("linearGradient", { id: "cyl", x1: 0, x2: 1 }, defs);
+  el("stop", { offset: 0, "stop-color": "#c9ced6" }, lg); el("stop", { offset: 0.45, "stop-color": "#f2f4f7" }, lg); el("stop", { offset: 1, "stop-color": "#9aa1ab" }, lg);
+  const mg = el("linearGradient", { id: "metal", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el("stop", { offset: 0, "stop-color": "#d5d9de" }, mg); el("stop", { offset: 1, "stop-color": "#9da4ad" }, mg);
+  const clip = el("clipPath", { id: "insetClip" }, defs); el("rect", { x: 560, y: 340, width: 330, height: 140, rx: 6 }, clip);
+  const satClip = el("clipPath", { id: "satClip" }, defs); el("rect", { x: 192, y: 152, width: 106, height: 226, rx: 8 }, satClip);
+
+  const g = el("g", {}, s);
+  // labels
+  const lab = (x, y, t, o = {}) => el("text", Object.assign({ x, y, "font-size": 13, fill: "#444", "text-anchor": "middle", "font-weight": 600 }, o), g, t);
+  lab(60, 410, "H₂ cylinder"); lab(245, 425, "Saturator"); lab(710, 128, "Tube furnace"); lab(725, 335, "Sample cross-section", { "font-size": 12 });
+  // pipes
+  const pipe = (d, w = 7) => { el("path", { d, fill: "none", stroke: "#8c939c", "stroke-width": w + 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, g); return el("path", { d, fill: "none", stroke: "#e9ecef", "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round" }, g); };
+  SC.pathIn = "M 78 95 L 214 95 L 214 362";
+  SC.pathOut = "M 276 155 L 276 60 L 500 60 L 500 216 L 560 216";
+  SC.pathTube = "M 560 216 L 940 216 L 968 216 L 968 300";
+  pipe(SC.pathIn); SC.heat = el("path", { d: "M 276 150 L 276 60 L 500 60 L 500 205", fill: "none", stroke: "#e2701c", "stroke-width": 2, "stroke-dasharray": "5 6", opacity: 0 }, g);
+  pipe(SC.pathOut);
+  // cylinder
+  el("rect", { x: 30, y: 125, width: 60, height: 265, rx: 26, fill: "url(#cyl)", stroke: "#7d848e" }, g);
+  el("rect", { x: 50, y: 106, width: 20, height: 22, fill: "#8c939c" }, g);
+  el("text", { x: 60, y: 265, "font-size": 20, "text-anchor": "middle", fill: "#3a3f46", "font-weight": 700 }, g, "H₂");
+  el("circle", { cx: 60, cy: 80, r: 22, fill: "#fff", stroke: "#666", "stroke-width": 2 }, g);
+  for (let i = 0; i <= 6; i++) { const a = (-210 + i * 40) * Math.PI / 180; el("line", { x1: 60 + 16 * Math.cos(a), y1: 80 + 16 * Math.sin(a), x2: 60 + 20 * Math.cos(a), y2: 80 + 20 * Math.sin(a), stroke: "#666" }, g); }
+  SC.needle = el("line", { x1: 60, y1: 80, x2: 60, y2: 64, stroke: "#c0392b", "stroke-width": 2.2, "stroke-linecap": "round" }, g);
+  SC.gaugeTxt = el("text", { x: 60, y: 47, "font-size": 12, "text-anchor": "middle", fill: "#333" }, g);
+  // saturator bath and vessel
+  SC.bath = el("rect", { x: 172, y: 200, width: 146, height: 200, rx: 10, fill: "#d9ecf7", stroke: "#8fb3c9" }, g);
+  el("text", { x: 245, y: 395, "font-size": 11, "text-anchor": "middle", fill: "#4b6b80" }, g, "thermostat bath");
+  el("rect", { x: 190, y: 150, width: 110, height: 230, rx: 10, fill: "rgba(255,255,255,0.55)", stroke: "#6e8796", "stroke-width": 1.5 }, g);
+  SC.liquid = el("rect", { x: 192, y: 222, width: 106, height: 156, fill: "#9cc8ee", opacity: 0.85, "clip-path": "url(#satClip)" }, g);
+  SC.iceG = el("g", { "clip-path": "url(#satClip)" }, g);
+  const rnd = mulberry(7);
+  for (let i = 0; i < 26; i++) { const x = 195 + rnd() * 98, y = 226 + rnd() * 148, r = 6 + rnd() * 9; el("polygon", { points: [0, 1, 2, 3, 4].map(k => { const a = k * 1.256 + rnd() * 0.6; return `${x + r * Math.cos(a)},${y + r * Math.sin(a)}`; }).join(" "), fill: "#eef7fd", stroke: "#a9cbe3", "stroke-width": 0.8 }, SC.iceG); }
+  el("line", { x1: 214, y1: 95, x2: 214, y2: 365, stroke: "#6e8796", "stroke-width": 1 }, g);
+  SC.bubbles = el("g", {}, g);
+  SC.satTxt = el("text", { x: 245, y: 445, "font-size": 12.5, "text-anchor": "middle", fill: "#333" }, g);
+  SC.satTxt2 = el("text", { x: 245, y: 462, "font-size": 12.5, "text-anchor": "middle", fill: "#333" }, g);
+  // thermometer
+  el("rect", { x: 305, y: 170, width: 8, height: 200, rx: 4, fill: "#fff", stroke: "#888" }, g);
+  SC.therm = el("rect", { x: 307, y: 300, width: 4, height: 66, fill: "#c0392b" }, g);
+  // gas label on line
+  SC.gasBox = el("g", {}, g);
+  el("rect", { x: 312, y: 10, width: 176, height: 42, rx: 6, fill: "#fff", stroke: "#bbb" }, SC.gasBox);
+  SC.gasTxt1 = el("text", { x: 400, y: 27, "font-size": 12.5, "text-anchor": "middle", fill: "#222", "font-weight": 600 }, SC.gasBox);
+  SC.gasTxt2 = el("text", { x: 400, y: 44, "font-size": 11.5, "text-anchor": "middle", fill: "#555" }, SC.gasBox);
+  // furnace
+  el("rect", { x: 580, y: 140, width: 270, height: 160, rx: 12, fill: "#5b5550", stroke: "#3c3834" }, g);
+  el("rect", { x: 592, y: 152, width: 246, height: 136, rx: 8, fill: "#d8c9b0" }, g);
+  SC.cavity = el("rect", { x: 600, y: 166, width: 230, height: 100, rx: 6, fill: "#3a1a12" }, g);
+  SC.coils = [];
+  for (let i = 0; i < 12; i++) SC.coils.push(el("ellipse", { cx: 612 + i * 19.5, cy: 216, rx: 5, ry: 44, fill: "none", stroke: "#e2521c", "stroke-width": 3 }, g));
+  el("rect", { x: 540, y: 202, width: 420, height: 28, rx: 4, fill: "rgba(235,240,245,0.35)", stroke: "#c7cdd3" }, g);
+  pipe("M 940 216 L 968 216 L 968 300", 6);
+  el("text", { x: 968, y: 318, "font-size": 11, "text-anchor": "middle", fill: "#555" }, g, "exhaust");
+  SC.fTxt = el("text", { x: 715, y: 285, "font-size": 13, "text-anchor": "middle", fill: "#222", "font-weight": 650 }, g);
+  // coupon
+  SC.coupon = el("g", {}, g);
+  SC.couponSkin = el("rect", { x: 690, y: 205, width: 56, height: 22, rx: 2, fill: "#888" }, SC.coupon);
+  SC.couponMetal = el("rect", { x: 693, y: 208, width: 50, height: 16, rx: 1, fill: "url(#metal)" }, SC.coupon);
+  // particles (on top of tube)
+  SC.parts = el("g", {}, g);
+  // inset
+  el("path", { d: "M 690 227 L 560 340 M 746 227 L 890 340", stroke: "#999", "stroke-dasharray": "3 4", fill: "none" }, g);
+  el("rect", { x: 560, y: 340, width: 330, height: 140, rx: 6, fill: "#eaf2fb", stroke: "#888" }, g);
+  SC.inset = el("g", { "clip-path": "url(#insetClip)" }, g);
+  SC.insetLab = el("g", {}, g);
+  // legend
+  const L = el("g", {}, g);
+  el("circle", { cx: 360, cy: 470, r: 5, fill: "#fff", stroke: "#777" }, L); el("text", { x: 370, y: 474, "font-size": 12, fill: "#333" }, L, "H₂");
+  el("circle", { cx: 405, cy: 470, r: 5, fill: "#2f7fd8" }, L); el("text", { x: 415, y: 474, "font-size": 12, fill: "#333" }, L, "H₂O");
+  // grain boundaries for inset, precomputed
+  SC.grains = makeGrains();
+  // geometry helpers for particles
+  SC.pOut = el("path", { d: SC.pathOut + " L 940 216 L 968 216 L 968 300", fill: "none", stroke: "none" }, g);
+  SC.pIn = el("path", { d: SC.pathIn, fill: "none", stroke: "none" }, g);
+  SC.lenOut = SC.pOut.getTotalLength(); SC.lenIn = SC.pIn.getTotalLength();
+  SC.particles = []; SC.inParts = []; SC.bubs = []; SC.disp = {}; SC.last = performance.now(); SC.spawnB = 0; SC.spawnP = 0;
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeGrains() { // jittered grid -> polygon edges
+  const r = mulberry(3), pts = [];
+  const nx = 9, ny = 4, x0 = 560, x1 = 890, y0 = 400, y1 = 482;
+  for (let j = 0; j <= ny; j++) { pts[j] = []; for (let i = 0; i <= nx; i++) pts[j][i] = [x0 + (x1 - x0) * i / nx + (i > 0 && i < nx ? (r() - 0.5) * 26 : 0), y0 + (y1 - y0) * j / ny + (j > 0 && j < ny ? (r() - 0.5) * 12 : 0)]; }
+  const segs = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { if (i < nx && j > 0) segs.push([pts[j][i], pts[j][i + 1]]); if (j < ny) segs.push([pts[j][i], pts[j + 1][i]]); }
+  return segs;
+}
+
+function sceneUpdateStatic() {
+  // gauge
+  const t = (S.lpH2 + 2) / 3, a = (-210 + t * 240) * Math.PI / 180;
+  SC.needle.setAttribute("x2", 60 + 16 * Math.cos(a)); SC.needle.setAttribute("y2", 80 + 16 * Math.sin(a));
+  SC.gaugeTxt.textContent = `p(H₂) = ${C.pH2 >= 0.1 ? C.pH2.toFixed(2) : C.pH2.toPrecision(2)} atm`;
+  // saturator
+  SC.liquid.setAttribute("fill", C.ice ? "#dbeefa" : "#9cc8ee");
+  SC.iceG.setAttribute("opacity", C.ice ? 1 : 0);
+  const bt = clamp((S.Tsat + 80) / 180, 0, 1);
+  SC.bath.setAttribute("fill", mix("#cfe3f6", "#f6dccb", bt));
+  const th = 6 + bt * 186; SC.therm.setAttribute("y", 366 - th); SC.therm.setAttribute("height", th);
+  SC.satTxt.textContent = `T(sat) = ${S.Tsat.toFixed(1)} °C, ${C.ice ? "ice" : "liquid water"}`;
+  SC.satTxt2.textContent = `p(H₂O) = ${fmtPlain(C.psat)} atm`;
+  SC.heat.setAttribute("opacity", S.Tsat > 22 ? 1 : 0);
+  SC.gasTxt1.textContent = `H₂/H₂O = ${fmtPlain(C.ratio)}`;
+  SC.gasTxt2.textContent = `x(H₂O) = ${fmtPlain(C.yH2O)}${S.Tsat > 22 ? ", heated line" : ""}`;
+  // furnace
+  const gc = glow(S.Tf); SC.cavity.setAttribute("fill", mix("#2a1410", gc, 0.55));
+  SC.coils.forEach(c => c.setAttribute("stroke", gc));
+  SC.fTxt.innerHTML = `${S.Tf} °C, p(O₂) = 10<tspan dy="-6" font-size="10">${C.logpO2.toFixed(1)}</tspan><tspan dy="6"> atm</tspan>`;
+}
+function fmtPlain(v) { if (v >= 1e4 || v < 1e-3) { const e = Math.floor(Math.log10(v)); return `${(v / 10 ** e).toFixed(1)}e${e}`; } return v >= 100 ? v.toFixed(0) : v >= 1 ? v.toPrecision(3) : v.toPrecision(2); }
+
+function bulkTint() {
+  const b = bulkPhase(); if (!b) return "#b9bec5";
+  if (b.ph.startsWith("L")) return "#f0a26b";
+  if (b.ph === "γ") return "#d9c5a8";
+  if (b.ph.includes("σ")) return "#c4b4d4";
+  if (b.ph.includes("γ")) return "#cfc6bb";
+  return "#b7c3cf";
+}
+function drawInset(dt) {
+  const g = SC.inset; g.innerHTML = ""; SC.insetLab.innerHTML = "";
+  const top = 400; // metal surface baseline
+  // target thicknesses
+  const tgt = {}; for (const L of C.layers) tgt[L.ph.id] = L.el === "Fe" || L.el === C.base ? 16 : 12;
+  const keys = new Set(Object.keys(tgt).concat(Object.keys(SC.disp)));
+  let moving = false;
+  for (const k of keys) { const cur = SC.disp[k] || 0, t = tgt[k] || 0; const nv = cur + (t - cur) * Math.min(1, dt * 2.2); SC.disp[k] = Math.abs(nv - t) < 0.05 ? t : nv; if (SC.disp[k] !== t) moving = true; if (SC.disp[k] === 0 && !t) delete SC.disp[k]; }
+  // metal
+  el("rect", { x: 560, y: top, width: 330, height: 90, fill: bulkTint() }, g);
+  for (const [p, q] of SC.grains) el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#7b8590", "stroke-width": 0.8, opacity: 0.7 }, g);
+  // layers from metal outward; order from C.layers, plus fading ones
+  const order = C.layers.map(L => L.ph);
+  for (const k of Object.keys(SC.disp)) if (!order.find(p => p.id === k)) { for (const e of ORDER) { const p = EL[e].phases.find(p => p.id === k); if (p) order.push(p); } }
+  let y = top; const labs = [];
+  for (const p of order) { const h = SC.disp[p.id] || 0; if (h <= 0.05) continue; y -= h;
+    el("rect", { x: 560, y, width: 330, height: h, fill: p.c, stroke: "#0003", "stroke-width": 0.5 }, g);
+    labs.push({ y: y + h / 2, t: p.f, c: p.c }); }
+  // gas molecules above
+  const r = mulberry(11), q = wet(C.yH2O);
+  for (let i = 0; i < 22; i++) { const x = 570 + r() * 310, yy = 348 + r() * Math.max(4, y - 356); el("circle", { cx: x, cy: yy, r: 3.2, fill: r() < q * 0.6 ? "#2f7fd8" : "#fff", stroke: "#888", "stroke-width": 0.5 }, g); }
+  // labels at left inside inset
+  let ly = 470; const placed = [];
+  labs.forEach((L, i) => { const yy = Math.min(L.y + 4, (placed.length ? placed[placed.length - 1] - 12 : 9999)); placed.push(yy);
+    el("text", { x: 884, y: yy, "font-size": 11.5, "text-anchor": "end", fill: "#111", "font-weight": 650, stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, SC.insetLab, L.t); });
+  const b = bulkPhase();
+  el("text", { x: 566, y: 474, "font-size": 11.5, fill: "#222", "font-weight": 600, stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, SC.insetLab, `bulk: ${b ? b.label : "metal (" + C.base + "-base)"}`);
+  if (!order.some(p => (SC.disp[p.id] || 0) > 0.05)) el("text", { x: 566, y: 395, "font-size": 11.5, fill: "#2b7a3d", "font-weight": 650 }, SC.insetLab, "bright metal, no oxide");
+  // coupon skin = outermost layer
+  const outer = [...order].reverse().find(p => (SC.disp[p.id] || 0) > 0.05);
+  const tot = order.reduce((s, p) => s + (SC.disp[p.id] || 0), 0);
+  const sk = Math.min(5, tot / 6);
+  SC.couponSkin.setAttribute("fill", outer ? outer.c : "#aab");
+  SC.couponMetal.setAttribute("x", 690 + sk); SC.couponMetal.setAttribute("y", 205 + sk); SC.couponMetal.setAttribute("width", 56 - 2 * sk); SC.couponMetal.setAttribute("height", 22 - 2 * sk);
+  return moving;
+}
+
+function animate(now) {
+  const dt = Math.min(0.05, (now - SC.last) / 1000); SC.last = now;
+  if (!S.paused) {
+    const rate = 4 + 5 * (S.lpH2 + 2) / 3; // bubbles per second
+    SC.spawnB += dt * rate;
+    while (SC.spawnB > 1) { SC.spawnB--; const n = el("circle", { r: 3 + Math.random() * 3, stroke: "#5d7f97", "stroke-width": 0.7 }, SC.bubbles); SC.bubs.push({ n, x: 214, y: 362, vx: 6 + Math.random() * 18, vy: -(45 + Math.random() * 30), ph: Math.random() * 6 }); }
+    const sat = mix("#ffffff", "#2f7fd8", wet(C.yH2O));
+    SC.bubs = SC.bubs.filter(b => { b.y += b.vy * dt; b.x = Math.min(292, b.x + b.vx * dt) ; const prog = clamp((362 - b.y) / 140, 0, 1);
+      b.n.setAttribute("cx", b.x + 2 * Math.sin(b.y / 9 + b.ph)); b.n.setAttribute("cy", b.y);
+      b.n.setAttribute("fill", mix("#ffffff", sat, 1 - Math.exp(-4 * prog)));
+      if (b.y < 224) { b.n.remove(); return false; } return true; });
+    // inlet particles (pure H2)
+    SC.spawnP += dt * 9;
+    while (SC.spawnP > 1) { SC.spawnP--;
+      SC.inParts.push({ n: el("circle", { r: 3, fill: "#fff", stroke: "#888", "stroke-width": 0.6 }, SC.parts), s: 0 });
+      SC.particles.push({ n: el("circle", { r: 3.2, stroke: "#777", "stroke-width": 0.5 }, SC.parts), s: 0, w: Math.random() < 0.6 * wet(C.yH2O) }); }
+    SC.inParts = SC.inParts.filter(p => { p.s += 110 * dt; if (p.s > SC.lenIn) { p.n.remove(); return false; } const q = SC.pIn.getPointAtLength(p.s); p.n.setAttribute("cx", q.x); p.n.setAttribute("cy", q.y); return true; });
+    SC.particles = SC.particles.filter(p => { p.s += 110 * dt; if (p.s > SC.lenOut) { p.n.remove(); return false; } const q = SC.pOut.getPointAtLength(p.s);
+      p.n.setAttribute("cx", q.x); p.n.setAttribute("cy", q.y + (q.x > 560 && q.x < 940 ? Math.sin(p.s * 0.21) * 7 : 0)); p.n.setAttribute("fill", p.w ? "#2f7fd8" : "#fff"); return true; });
+  }
+  drawInset(S.paused ? 1 : dt);
+  requestAnimationFrame(animate);
+}
+
+// ---------- verdict and readouts ----------
+function verdict() {
+  const ox = C.els.filter(e => C.res[e].stable), met = C.els.filter(e => !C.res[e].stable);
+  const name = e => `<b>${e}</b>`;
+  let s;
+  if (!C.els.length) s = "Charge is empty.";
+  else if (!ox.length) s = `<span class="met">Bright surface.</span> At ${S.Tf} °C this gas reduces every oxide in the charge: ${C.els.map(name).join(", ")} stay${C.els.length === 1 ? "s" : ""} metallic.`;
+  else if (C.res[C.base].stable) s = `<span class="ox">The base metal oxidizes.</span> ${name(C.base)} forms ${layersOf(C.base)}. ${ox.length > 1 ? "So do " + ox.filter(e => e !== C.base).map(e => `${name(e)} (${phaseLabel(C.res[e].stable, e)})`).join(", ") + ". " : ""}Given time the whole sample converts to oxide.`;
+  else s = `<span class="ox">Selective oxidation.</span> ${ox.map(e => `${name(e)} forms ${phaseLabel(C.res[e].stable, e)}`).join("; ")}, while ${met.map(name).join(", ")} stay${met.length === 1 ? "s" : ""} metallic.`;
+  if (C.overfull) s += ` <span class="ox">Solute wt% exceeds 100; the balance element is set to zero.</span>`;
+  $("verdict").innerHTML = s;
+}
+function layersOf(e) { return C.res[e].seq.filter(s => s.ph).map(s => s.ph.f).join(" / ") || "no oxide"; }
+function readouts() {
+  const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+  const gas = `<h2>Gas leaving the saturator</h2><table>
+    ${row("p<sub>H₂</sub>", `${sci(C.pH2)} atm`)}
+    ${row(`p<sub>H₂O</sub> = p<sub>sat</sub>(${S.Tsat.toFixed(1)} °C), ${C.ice ? "ice" : "liquid"}`, `${sci(C.psat)} atm`)}
+    ${row("Total pressure", `${sci(C.Ptot)} atm`)}
+    ${row("x<sub>H₂O</sub>", sci(C.yH2O))}
+    ${row("p<sub>H₂</sub>/p<sub>H₂O</sub>", sci(C.ratio))}</table>`;
+  const fur = `<h2>Furnace at ${S.Tf} °C</h2><table>
+    ${row("ΔG°(2H₂ + O₂ = 2H₂O)", `${dG("H2O", C.T).toFixed(1)} kJ`)}
+    ${row("RT ln p<sub>O₂</sub> = ΔG° + 2RT ln(p<sub>H₂O</sub>/p<sub>H₂</sub>)", `${C.mu.toFixed(1)} kJ`)}
+    ${row("p<sub>O₂</sub> set by the gas", `${pow10(C.logpO2)} atm`)}
+    ${row("Fe/FeO equilibrium H₂/H₂O (a<sub>Fe</sub> = 1)", sci(ratioFor("Fe", 1)))}
+    ${row("Cr/Cr₂O₃ equilibrium H₂/H₂O (a<sub>Cr</sub> = 1)", sci(ratioFor("Cr", 1)))}</table>`;
+  let prod = `<h2>Product</h2><table class="ptable"><tr><th>El.</th><th>a<sub>M</sub></th><th>p<sub>O₂</sub> eq.</th><th>Stable</th></tr>`;
+  for (const e of C.els) { const r = C.res[e]; prod += `<tr><td>${e}</td><td>${r.a.toFixed(3)}</td><td>${pow10(r.logpEq)}</td><td class="${r.stable ? "ox" : "met"}">${phaseLabel(r.stable, e)}</td></tr>`; }
+  prod += `</table><div class="muted" style="margin-top:4px">Oxide forms where the gas p<sub>O₂</sub> (${pow10(C.logpO2)}) exceeds the metal/oxide equilibrium p<sub>O₂</sub>.</div>`;
+  $("readouts").innerHTML = `<div>${gas}</div><div>${fur}</div><div>${prod}</div>`;
+}
+function ratioFor(e, a) { // H2/H2O at which metal (activity a)/first oxide is at equilibrium at furnace T
+  const r = analyze(e, a, C.T, C.mu); const muEq = r.muEq; // muEq = dGH2O + 2RT ln(pH2O/pH2)
+  return Math.exp(-(muEq - dG("H2O", C.T)) / (2 * R * C.T));
+}
+
+// ---------- generic axes ----------
+function axes(svg, o) {
+  const { W, H, m, x0, x1, y0, y1 } = o;
+  const sx = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), sy = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+  const g = el("g", {}, svg);
+  for (const t of o.xt) { el("line", { x1: sx(t), x2: sx(t), y1: sy(y0), y2: sy(y1), stroke: "#ececea" }, g); el("text", { x: sx(t), y: H - m.b + 16, "font-size": 12, "text-anchor": "middle", fill: "#333" }, g, o.xf ? o.xf(t) : t); }
+  for (const t of o.yt) { el("line", { x1: sx(x0), x2: sx(x1), y1: sy(t), y2: sy(t), stroke: "#ececea" }, g); el("text", { x: m.l - 6, y: sy(t) + 4, "font-size": 12, "text-anchor": "end", fill: "#333" }, g, o.yf ? o.yf(t) : t); }
+  el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "none", stroke: "#7d7d79" }, g);
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 6, "font-size": 13, "text-anchor": "middle", fill: "#222", "font-weight": 600 }, g, o.xl);
+  el("text", { x: 14, y: (m.t + H - m.b) / 2, "font-size": 13, "text-anchor": "middle", fill: "#222", "font-weight": 600, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})` }, g, o.yl);
+  return { sx, sy, g };
+}
+function poly(pts, attrs, parent) { return el("path", Object.assign({ d: "M" + pts.map(p => p.join(",")).join(" L"), fill: "none" }, attrs), parent); }
+function clipRect(svg, id, x, y, w, h) { const d = el("defs", {}, svg), c = el("clipPath", { id }, d); el("rect", { x, y, width: w, height: h }, c); return `url(#${id})`; }
+
+// ---------- panel A: unary diagram ----------
+function drawUnary() {
+  const s = $("unary"); s.innerHTML = "";
+  const W = 640, H = 430, m = { l: 66, r: 16, t: 16, b: 44 };
+  const Tsat = S.Tsat + 273.15;
+  const lpmax = Math.max(1.2, S.lpH2 + 0.4);
+  if (S.unaryMode === "PT") {
+    const A = axes(s, { W, H, m, x0: -90, x1: 120, y0: -9, y1: lpmax, xt: [-80, -60, -40, -20, 0, 20, 40, 60, 80, 100, 120], yt: [-9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1].filter(v => v <= lpmax), yf: t => `10${sup(t)}`, xl: "Temperature (°C)", yl: "Pressure (atm, log scale)" });
+    const cl = clipRect(s, "uclip", m.l, m.t, W - m.l - m.r, H - m.t - m.b);
+    const lg = el("g", { "clip-path": cl }, s);
+    const liq = [], ice = [], melt = [];
+    for (let T = 273.16; T <= 393.15; T += 1) liq.push([A.sx(T - 273.15), A.sy(Math.log10(pLiqPa(T) / ATM))]);
+    for (let T = 183.15; T <= 273.16; T += 1) ice.push([A.sx(T - 273.15), A.sy(Math.log10(pIcePa(T) / ATM))]);
+    for (let T = 273.16; T >= 272.0; T -= 0.02) { const p = pMeltPa(T) / ATM; if (p > 0) melt.push([A.sx(T - 273.15), A.sy(Math.log10(p))]); }
+    // region fills via text labels
+    el("text", { x: A.sx(-55), y: A.sy(-1), "font-size": 14, fill: "#5b84a8", "font-weight": 650 }, lg, "ice");
+    el("text", { x: A.sx(50), y: A.sy(0.3), "font-size": 14, fill: "#2f6fb0", "font-weight": 650 }, lg, "liquid");
+    el("text", { x: A.sx(60), y: A.sy(-5), "font-size": 14, fill: "#888", "font-weight": 650 }, lg, "vapor");
+    poly(liq, { stroke: "#1f6fd1", "stroke-width": 2.2 }, lg); poly(ice, { stroke: "#5b84a8", "stroke-width": 2.2 }, lg); poly(melt, { stroke: "#5b84a8", "stroke-width": 2 }, lg);
+    el("circle", { cx: A.sx(0.01), cy: A.sy(Math.log10(611.657 / ATM)), r: 4, fill: "#222" }, lg);
+    el("text", { x: A.sx(3), y: A.sy(Math.log10(611.657 / ATM)) + 16, "font-size": 11.5, fill: "#222" }, lg, "triple point");
+    el("circle", { cx: A.sx(99.97), cy: A.sy(0), r: 3.5, fill: "#222" }, lg);
+    // p_H2 and total
+    el("line", { x1: m.l, x2: W - m.r, y1: A.sy(S.lpH2), y2: A.sy(S.lpH2), stroke: "#888", "stroke-dasharray": "6 5" }, lg);
+    el("text", { x: A.sx(-88), y: A.sy(S.lpH2) - 5, "font-size": 12, fill: "#555" }, lg, `p(H₂) = ${fmtPlain(C.pH2)} atm`);
+    // state point
+    const lp = Math.log10(C.psat);
+    el("line", { x1: A.sx(S.Tsat), x2: A.sx(S.Tsat), y1: A.sy(-9), y2: A.sy(lp), stroke: "#c0392b", "stroke-dasharray": "3 3" }, lg);
+    el("line", { x1: A.sx(-90), x2: A.sx(S.Tsat), y1: A.sy(lp), y2: A.sy(lp), stroke: "#c0392b", "stroke-dasharray": "3 3" }, lg);
+    el("circle", { cx: A.sx(S.Tsat), cy: A.sy(lp), r: 6, fill: "#c0392b", stroke: "#fff", "stroke-width": 1.5 }, lg);
+    el("text", { x: A.sx(S.Tsat) + 9, y: A.sy(lp) + 16, "font-size": 12.5, fill: "#c0392b", "font-weight": 650 }, lg, `p(H₂O) = ${fmtPlain(C.psat)} atm`);
+    // ratio arrow
+    if (Math.abs(S.lpH2 - lp) > 0.3) { const xa = A.sx(Math.min(110, S.Tsat + 22)); el("line", { x1: xa, x2: xa, y1: A.sy(S.lpH2), y2: A.sy(lp), stroke: "#555", "stroke-width": 1.2, "marker-end": "" }, lg);
+      el("text", { x: xa + 5, y: (A.sy(S.lpH2) + A.sy(lp)) / 2 + 4, "font-size": 12, fill: "#333" }, lg, `log(H₂/H₂O) = ${(S.lpH2 - lp).toFixed(2)}`); }
+  } else {
+    // ln p vs 1000/T
+    const x0 = 1000 / 393.15, x1 = 1000 / 183.15;
+    const A = axes(s, { W, H, m, x0, x1, y0: -21, y1: 2.5, xt: [2.6, 3.0, 3.4, 3.8, 4.2, 4.6, 5.0, 5.4], yt: [-20, -16, -12, -8, -4, 0], xf: t => t.toFixed(1), xl: "1000 / T (K⁻¹)", yl: "ln (p / atm)" });
+    const cl = clipRect(s, "uclip2", m.l, m.t, W - m.l - m.r, H - m.t - m.b);
+    const lg = el("g", { "clip-path": cl }, s);
+    const liq = [], ice = [];
+    for (let T = 273.16; T <= 393.15; T += 1) liq.push([A.sx(1000 / T), A.sy(Math.log(pLiqPa(T) / ATM))]);
+    for (let T = 183.15; T <= 273.16; T += 1) ice.push([A.sx(1000 / T), A.sy(Math.log(pIcePa(T) / ATM))]);
+    // straight Clausius-Clapeyron through triple point with constant dH
+    const ccl = (dH, x) => Math.log(611.657 / ATM) - dH / R * (x / 1000 - 1 / 273.16);
+    poly([[A.sx(x0), A.sy(ccl(45.05, 1000 * (1 / 393.15)))], [A.sx(1000 / 273.16), A.sy(ccl(45.05, 1000 / 273.16))]].map((p, i) => p), { stroke: "#1f6fd1", "stroke-dasharray": "5 4", "stroke-width": 1.2 }, lg);
+    poly([[A.sx(1000 / 273.16), A.sy(ccl(51.06, 1000 / 273.16))], [A.sx(x1), A.sy(ccl(51.06, 1000 / 183.15))]], { stroke: "#5b84a8", "stroke-dasharray": "5 4", "stroke-width": 1.2 }, lg);
+    poly(liq, { stroke: "#1f6fd1", "stroke-width": 2.2 }, lg); poly(ice, { stroke: "#5b84a8", "stroke-width": 2.2 }, lg);
+    el("text", { x: A.sx(2.75), y: A.sy(-1.5), "font-size": 13, fill: "#2f6fb0", "font-weight": 650 }, lg, "liquid-vapor");
+    el("text", { x: A.sx(4.4), y: A.sy(-13), "font-size": 13, fill: "#5b84a8", "font-weight": 650 }, lg, "ice-vapor");
+    const xs = 1000 / Tsat, ys = Math.log(C.psat);
+    el("circle", { cx: A.sx(xs), cy: A.sy(ys), r: 6, fill: "#c0392b", stroke: "#fff", "stroke-width": 1.5 }, lg);
+    // local slope
+    const h = 0.2, f = T => Math.log(psatAtm(T - 273.15)); const T1 = Tsat - h, T2 = Tsat + h;
+    const dH = -R * (f(T2) - f(T1)) / (1 / T2 - 1 / T1);
+    el("text", { x: A.sx(xs) + 10, y: A.sy(ys) - 10, "font-size": 12.5, fill: "#c0392b", "font-weight": 650 }, lg, `slope = −ΔH/R, ΔH = ${dH.toFixed(1)} kJ/mol`);
+  }
+  // text
+  const Tl = Tsat, h = 0.2, f = T => Math.log(psatAtm(T - 273.15));
+  const dH = -R * (f(Tl + h) - f(Tl - h)) / (1 / (Tl + h) - 1 / (Tl - h));
+  $("unaryText").innerHTML = `
+    <p>The saturator is a one-component, two-phase equilibrium. With ${C.ice ? "ice" : "liquid water"} and vapor coexisting, the phase rule leaves one degree of freedom: fixing T<sub>sat</sub> = ${S.Tsat.toFixed(1)} °C fixes the vapor pressure.</p>
+    <div class="eq">p<sub>H₂O</sub> = p<sub>sat</sub>(T<sub>sat</sub>) = ${sci(C.psat)} atm</div>
+    <p>Hydrogen is nearly insoluble in water and acts as an inert carrier. By Dalton's law the water partial pressure in the bubbles is the same as over pure water, whatever the hydrogen pressure. That is why the ratio depends on both knobs:</p>
+    <div class="eq">p<sub>H₂</sub>/p<sub>H₂O</sub> = ${sci(C.pH2)} / ${sci(C.psat)} = ${sci(C.ratio)}</div>
+    <p>The Clausius-Clapeyron equation gives the slope of the coexistence line, d ln p / d(1/T) = −ΔH/R. At T<sub>sat</sub> the ${C.ice ? "sublimation" : "vaporization"} enthalpy from the curve's slope is <b>${dH.toFixed(1)} kJ/mol</b>. ${C.ice ? "Below the triple point the ice-vapor line is steeper, because ΔH<sub>sub</sub> = ΔH<sub>vap</sub> + ΔH<sub>fus</sub>." : "Below the triple point the gas would be in equilibrium with ice, on a steeper line with ΔH<sub>sub</sub> = ΔH<sub>vap</sub> + ΔH<sub>fus</sub>."} Dashed lines in the Clausius-Clapeyron view assume constant ΔH (45.05 and 51.06 kJ/mol at the triple point).</p>
+    <p class="muted">Every 10 °C of saturator temperature changes p<sub>H₂O</sub> by roughly a factor of ${(psatAtm(S.Tsat + 5) / psatAtm(S.Tsat - 5)).toFixed(1)} here. ${S.Tsat > 22 ? "Above room temperature the line to the furnace must be heated, or water condenses on the way and the ratio drifts." : "Very dry gases (frost points of −40 °C and below) are what industrial bright annealing of stainless steel uses."}</p>`;
+}
+function svgPow(lp) { return `10<tspan dy="-5" font-size="75%">${lp.toFixed(1)}</tspan><tspan dy="5"> </tspan>`; }
+function sup(n) { const m = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" }; return String(n).split("").map(c => m[c] ?? c).join(""); }
+
+// ---------- panel B: Ellingham ----------
+function drawEll() {
+  const s = $("ell"); s.innerHTML = "";
+  const W = 660, H = 500, m = { l: 62, r: 78, t: 14, b: 44 };
+  let lowest = dG("H2O", 298.15); for (const e of C.els) lowest = Math.min(lowest, dG(EL[e].first, 298.15));
+  const ymin = Math.min(-500, Math.floor((lowest - 60) / 100) * 100);
+  const A = axes(s, { W, H, m, x0: -273.15, x1: 1600, y0: ymin, y1: 0, xt: [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600], yt: [-1200, -1100, -1000, -900, -800, -700, -600, -500, -400, -300, -200, -100, 0].filter(v => v >= ymin), xl: "Temperature (°C); left edge is 0 K", yl: "ΔG° or RT ln p(O₂) (kJ per mol O₂)" });
+  const lg = el("g", { "clip-path": clipRect(s, "eclip", m.l, m.t, W - m.l - m.r, H - m.t - m.b) }, s);
+  const Tf = S.Tf, T = C.T;
+  // furnace T line
+  el("line", { x1: A.sx(Tf), x2: A.sx(Tf), y1: A.sy(ymin), y2: A.sy(0), stroke: "#c0392b", "stroke-width": 1, "stroke-dasharray": "4 4" }, lg);
+  const curve = (f, Tmin = 298.15, Tmax = 1873.15) => { const pts = []; for (let TT = Tmin; TT <= Tmax; TT += 10) pts.push([A.sx(TT - 273.15), A.sy(f(TT))]); return pts; };
+  // H2O standard
+  poly(curve(TT => dG("H2O", TT)), { stroke: "#2b2b2b", "stroke-width": 1.4 }, lg);
+  const labs = [];
+  labs.push({ y: dG("H2O", 1873.15), t: "H₂/H₂O", c: "#2b2b2b" });
+  // element lines
+  for (const e of C.els) {
+    const E = EL[e];
+    for (const id of E.lines) {
+      const main = id === E.first;
+      poly(curve(TT => dG(id, TT)), { stroke: E.color, "stroke-width": main ? 2.2 : 1.2, opacity: main ? 1 : 0.6 }, lg);
+      if (main) labs.push({ y: dG(id, 1873.15), t: `${e}/${E.phases[0].f}`, c: E.color });
+    }
+    const a = C.x[e];
+    if (a < 0.999) poly(curve(TT => dG(E.first, TT) - E.nu * R * TT * Math.log(a)), { stroke: E.color, "stroke-width": 2, "stroke-dasharray": "6 4" }, lg);
+    // marker at furnace T on the effective line
+    const yEq = C.res[e].muEq;
+    el("circle", { cx: A.sx(Tf), cy: A.sy(yEq), r: 4.5, fill: C.res[e].stable ? "#fff" : E.color, stroke: E.color, "stroke-width": 2 }, lg);
+  }
+  // gas: RT ln pO2 vs T for this H2/H2O, and the pO2 ray from O
+  const gasPts = []; for (let TT = 10; TT <= 1873.15; TT += 10) gasPts.push([A.sx(TT - 273.15), A.sy(C.muGasAt(TT))]);
+  poly(gasPts, { stroke: "#1f6fd1", "stroke-width": 2.4 }, lg);
+  el("line", { x1: A.sx(-273.15), y1: A.sy(0), x2: A.sx(1600), y2: A.sy(C.mu / T * (1873.15)), stroke: "#999", "stroke-width": 1.2 }, lg);
+  el("circle", { cx: A.sx(-273.15), cy: A.sy(0), r: 4, fill: "#222" }, s); el("text", { x: A.sx(-273.15) + 6, y: A.sy(0) + 14, "font-size": 12, "font-weight": 700 }, s, "O");
+  const yH = RX.H2O.fit.A; el("circle", { cx: A.sx(-273.15), cy: A.sy(yH), r: 4, fill: "#222" }, s); el("text", { x: A.sx(-273.15) + 6, y: A.sy(yH) + 14, "font-size": 12, "font-weight": 700 }, s, "H");
+  el("circle", { cx: A.sx(Tf), cy: A.sy(C.mu), r: 6.5, fill: "#1f6fd1", stroke: "#fff", "stroke-width": 1.5 }, lg);
+  el("text", { x: A.sx(Tf) + 8, y: A.sy(C.mu) - 10, "font-size": 12, fill: "#1f6fd1", "font-weight": 700, stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, lg).innerHTML = `gas: p(O₂) = ${svgPow(C.logpO2)}atm`;
+  // right-side labels, de-overlapped
+  labs.sort((a, b) => a.y - b.y); let prev = -1e9;
+  for (const L of labs) { let y = A.sy(L.y); if (y < prev + 14) y = prev + 14; prev = y; el("text", { x: W - m.r + 4, y: y + 4, "font-size": 12, fill: L.c, "font-weight": 650 }, s, L.t); }
+  // text
+  let t = `<p>At ${Tf} °C the gas sets <span class="eq">RT ln p<sub>O₂</sub> = ΔG°<sub>H₂O</sub> + 2RT ln(p<sub>H₂O</sub>/p<sub>H₂</sub>) = ${C.mu.toFixed(1)} kJ</span></p>
+  <p>A metal oxidizes when this point (blue dot) lies above its line, because then ΔG = ΔG° − RT ln p<sub>O₂</sub> &lt; 0 for oxidation. For a metal dissolved in the alloy at activity a<sub>M</sub>, the line rises by −ν<sub>M</sub>RT ln a<sub>M</sub> (dashed): diluting a metal makes it harder to oxidize, but only logarithmically.</p>
+  <table class="ptable"><tr><th>Reaction (per mol O₂)</th><th>ΔG°</th><th>ΔG at a<sub>M</sub></th><th>H₂/H₂O eq.</th><th></th></tr>`;
+  for (const e of C.els) { const E = EL[e], r = C.res[e]; const g0 = dG(E.first, T); const ratio = Math.exp(-(r.muEq - dG("H2O", T)) / (2 * R * T));
+    t += `<tr><td>${RX[E.first].eq}</td><td>${g0.toFixed(0)}</td><td>${r.muEq.toFixed(0)}</td><td>${sci(ratio)}</td><td class="${r.stable ? "ox" : "met"}">${r.stable ? "oxidizes" : "reduced"}</td></tr>`; }
+  t += `</table><p class="muted">The gas here has H₂/H₂O = ${sci(C.ratio)}. A metal stays bright when the gas ratio is larger than its equilibrium ratio. Follow the blue curve to see the same gas at other temperatures: because the H₂/H₂O line is shallower than the metal-oxide lines, a fixed gas mixture becomes more reducing as T rises.</p>`;
+  $("ellText").innerHTML = t;
+}
+
+// ---------- panel C1: predominance diagram ----------
+function drawPred() {
+  const tabs = $("predTabs"); tabs.innerHTML = "";
+  if (!C.els.includes(S.predEl)) S.predEl = C.els[0];
+  for (const e of C.els) { const b = document.createElement("button"); b.className = "btn" + (e === S.predEl ? " on" : ""); b.textContent = `${e}-O`; b.onclick = () => { S.predEl = e; drawPred(); }; tabs.appendChild(b); }
+  const e = S.predEl, E = EL[e], a = C.x[e];
+  const cv = $("predC"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, k = 2;
+  const m = { l: 70 * k, r: 14 * k, t: 12 * k, b: 46 * k };
+  const T0 = 300, T1 = 1600, L0 = -50, L1 = 0;
+  const sx = Tc => m.l + (Tc - T0) / (T1 - T0) * (W - m.l - m.r), sy = lp => H - m.b - (lp - L0) / (L1 - L0) * (H - m.t - m.b);
+  ctx.clearRect(0, 0, W, H); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+  const nx = 260, ny = 200, pw = (W - m.l - m.r) / nx, ph = (H - m.t - m.b) / ny;
+  const grid = [];
+  const colors = ph_ => ph_ ? ph_.c : E.color;
+  for (let i = 0; i < nx; i++) { const Tc = T0 + (i + 0.5) / nx * (T1 - T0), TK = Tc + 273.15; grid[i] = [];
+    for (let j = 0; j < ny; j++) { const lp = L1 - (j + 0.5) / ny * (L1 - L0); const p = stablePhaseAt(e, a, TK, R * TK * LN10 * lp); grid[i][j] = p;
+      ctx.fillStyle = mix(colors(p), "#ffffff", 0.45); ctx.fillRect(Math.floor(m.l + i * pw), Math.floor(m.t + j * ph), Math.ceil(pw) + 1, Math.ceil(ph) + 1); } }
+  ctx.globalAlpha = 1;
+  // labels at centroid of each phase region
+  const acc = new Map();
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const p = grid[i][j], key = p ? p.id : "M"; const v = acc.get(key) || { n: 0, x: 0, y: 0, p }; v.n++; v.x += i; v.y += j; acc.set(key, v); }
+  ctx.font = `${600} ${15 * k}px -apple-system, Helvetica, Arial, sans-serif`; ctx.textAlign = "center";
+  for (const [key, v] of acc) { if (v.n < 40) continue; const x = m.l + (v.x / v.n + 0.5) * pw, y = m.t + (v.y / v.n + 0.5) * ph; const t = v.p ? v.p.f : `${e}${a < 0.999 ? " (alloy)" : ""}`;
+    ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.strokeText(t, x, y); ctx.fillStyle = "#111"; ctx.fillText(t, x, y); }
+  // axes
+  ctx.strokeStyle = "#7d7d79"; ctx.lineWidth = 1.5; ctx.strokeRect(m.l, m.t, W - m.l - m.r, H - m.t - m.b);
+  ctx.fillStyle = "#333"; ctx.font = `${12 * k}px -apple-system, Helvetica, Arial, sans-serif`;
+  for (let Tc = 400; Tc <= 1600; Tc += 200) { ctx.textAlign = "center"; ctx.fillText(Tc, sx(Tc), H - m.b + 17 * k); ctx.beginPath(); ctx.moveTo(sx(Tc), H - m.b); ctx.lineTo(sx(Tc), H - m.b + 5 * k); ctx.stroke(); }
+  for (let lp = -50; lp <= 0; lp += 10) { ctx.textAlign = "right"; ctx.fillText(`10${sup(lp)}`, m.l - 6 * k, sy(lp) + 4 * k); ctx.beginPath(); ctx.moveTo(m.l - 5 * k, sy(lp)); ctx.lineTo(m.l, sy(lp)); ctx.stroke(); }
+  ctx.font = `600 ${13 * k}px -apple-system, Helvetica, Arial, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#222";
+  ctx.fillText("Temperature (°C)", (m.l + W - m.r) / 2, H - 8 * k);
+  ctx.save(); ctx.translate(16 * k, (m.t + H - m.b) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("p(O₂) (atm, log scale)", 0, 0); ctx.restore();
+  // gas curve and state point
+  ctx.save(); ctx.beginPath(); ctx.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); ctx.clip();
+  ctx.strokeStyle = "#1f6fd1"; ctx.lineWidth = 3 * k / 1.2; ctx.beginPath();
+  for (let Tc = T0; Tc <= T1; Tc += 5) { const TK = Tc + 273.15, lp = C.muGasAt(TK) / (R * TK * LN10); Tc === T0 ? ctx.moveTo(sx(Tc), sy(lp)) : ctx.lineTo(sx(Tc), sy(lp)); } ctx.stroke();
+  ctx.fillStyle = "#1f6fd1"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx(S.Tf), sy(C.logpO2), 8 * k, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  const r = C.res[e];
+  const bounds = r.all.slice(0, -1).map((s_, i) => `${phaseLabel(s_.ph, e)} / ${phaseLabel(r.all[i + 1].ph, e)} at ${pow10(s_.hi / (R * C.T * LN10))} atm`);
+  $("predText").innerHTML = `<p>A predominance (phase-stability) diagram for the ${e}-O system: at each T and p<sub>O₂</sub> the colored field is the phase with the lowest Gibbs energy. Every boundary is one line of the Ellingham diagram, replotted as log p<sub>O₂</sub> = ΔG°/(RT ln 10).${a < 0.999 ? ` The metal field is computed at the alloy activity a<sub>${e}</sub> = ${a.toFixed(3)}, which shifts the metal/oxide boundary up.` : ""}</p>
+  <p>Blue curve: this gas (H₂/H₂O = ${sci(C.ratio)}) at every temperature. Dot: the furnace at ${S.Tf} °C, inside the <b>${phaseLabel(r.stable, e)}</b> field.</p>
+  <p class="muted">Boundaries at ${S.Tf} °C: ${bounds.join("; ") || "none"}.${e === "Fe" ? " Wüstite (FeO) is unstable below about 570 °C, where the Fe and Fe₃O₄ fields meet directly: the triple point is a eutectoid of the Fe-O system." : ""}</p>`;
+}
+
+// ---------- panel C2: oxide scale ----------
+function drawScale() {
+  const s = $("scale"); s.innerHTML = "";
+  const W = 640, H = 360, m = { l: 62, r: 14, t: 16, b: 66 };
+  const Ls = C.layers;
+  const n = Ls.length;
+  const lpGas = C.logpO2, toLp = mu => mu / (R * C.T * LN10);
+  let ylo = Math.min(lpGas, ...C.els.map(e => C.res[e].logpEq)) - 3, yhi = Math.max(lpGas, 0) + 1;
+  ylo = Math.floor(ylo / 5) * 5;
+  const yt = []; for (let v = Math.ceil(ylo / 5) * 5; v <= yhi; v += 5) yt.push(v);
+  const A = axes(s, { W, H, m, x0: 0, x1: n + 2, y0: ylo, y1: yhi, xt: [], yt, yf: t => `10${sup(t)}`, xl: "", yl: "p(O₂) (atm, log scale)" });
+  // columns: metal, layers..., gas
+  const cols = [{ name: `alloy`, c: "#b7c3cf" }].concat(Ls.map(L => ({ name: L.ph.f, c: L.ph.c }))).concat([{ name: "gas", c: "#eaf2fb" }]);
+  cols.forEach((c, i) => { el("rect", { x: A.sx(i), y: m.t, width: A.sx(1) - A.sx(0), height: H - m.t - m.b, fill: c.c, opacity: 0.45 }, A.g);
+    el("text", { x: A.sx(i + 0.5), y: H - m.b + 18, "font-size": 12, "text-anchor": "middle", "font-weight": 650 }, A.g, c.name); });
+  // oxygen potential profile: interface values are the lower bound of each layer
+  const pts = [];
+  if (n) { pts.push([A.sx(0.5), A.sy(toLp(Ls[0].lo))]); Ls.forEach((L, i) => { pts.push([A.sx(i + 1), A.sy(toLp(L.lo))]); pts.push([A.sx(i + 2), A.sy(toLp(L.hi))]); }); pts.push([A.sx(n + 1.5), A.sy(lpGas)]); }
+  else pts.push([A.sx(0.5), A.sy(lpGas)], [A.sx(1.5), A.sy(lpGas)]);
+  poly(pts, { stroke: "#1f6fd1", "stroke-width": 2.5 }, A.g);
+  pts.forEach(p => el("circle", { cx: p[0], cy: p[1], r: 3, fill: "#1f6fd1" }, A.g));
+  el("text", { x: W - m.r - 4, y: A.sy(lpGas) - 8, "font-size": 12, "text-anchor": "end", fill: "#1f6fd1", "font-weight": 650 }, A.g).innerHTML = `gas: ${svgPow(lpGas)}atm`;
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 22, "font-size": 12, "text-anchor": "middle", fill: "#555" }, A.g, "metal  →  surface (idealized local equilibrium; widths not to scale)");
+  let t;
+  if (!n) t = `<p>No oxide is stable at the gas oxygen potential, so the surface is bare metal in equilibrium with the gas.</p>`;
+  else {
+    t = `<p>If each interface in a growing scale is at local equilibrium, p<sub>O₂</sub> rises step by step from the metal to the gas. Each phase occupies the range of p<sub>O₂</sub> over which it is stable, so the layers appear in order of their equilibrium p<sub>O₂</sub>:</p><ol>`;
+    for (const L of Ls) t += `<li><b>${L.ph.f}</b> (from ${L.el}): stable from ${pow10(toLp(L.lo))} up to ${pow10(toLp(L.hi))} atm</li>`;
+    t += `</ol>`;
+    if (C.res.Fe && C.res.Fe.stable && C.res.Fe.seq.filter(s => s.ph).length >= 3) t += `<p class="muted">This is the classic FeO / Fe₃O₄ / Fe₂O₃ scale on iron above 570 °C. In practice the wüstite layer is by far the thickest, because diffusion through it is fastest.</p>`;
+    if (C.els.length > 1) t += `<p class="caveat">With several elements oxidizing, real scales also contain mixed oxides (for example FeCr₂O₄ and MnCr₂O₄ spinels on stainless steel), and the least noble solute may oxidize internally below the surface instead of as an outer skin. Both are outside this ideal model.</p>`;
+  }
+  $("scaleText").innerHTML = t;
+}
+
+// ---------- panel C3: Fe-Cr schematic ----------
+// Schematic boundaries (wt% Cr, °C) placed from key points of the assessed Fe-Cr diagram:
+// Fe melts 1538, Cr 1863; congruent liquidus minimum near 21 wt%, 1516 °C; gamma loop from 912 and 1394 °C at 0 Cr,
+// closing near 12-13 wt% Cr around 1075 °C with a minimum near 830 °C; sigma forms congruently near 46 wt% Cr, 821 °C;
+// alpha/alpha-prime miscibility gap below about 475 °C. Boundaries between these points are smooth interpolations.
+const FECR = {
+  liq: [[0, 1538], [10, 1524], [21, 1516], [30, 1528], [40, 1560], [50, 1610], [60, 1665], [70, 1715], [80, 1765], [90, 1815], [100, 1863]],
+  sol: [[0, 1538], [10, 1518], [21, 1516], [30, 1520], [40, 1545], [50, 1590], [60, 1645], [70, 1700], [80, 1752], [90, 1808], [100, 1863]],
+  gIn: [[0, 912], [2, 878], [4, 856], [6, 846], [8, 858], [10, 900], [11.3, 960], [11.9, 1050], [11.6, 1140], [10.5, 1220], [8, 1300], [5, 1350], [2, 1382], [0, 1394]],
+  gOut: [[0, 912], [2, 872], [4, 846], [7, 831], [9.5, 860], [11.5, 920], [12.8, 1000], [13.3, 1075], [13, 1160], [11.8, 1240], [9, 1310], [6, 1355], [3, 1384], [0, 1394]],
+  sig: [[44, 475], [43, 600], [44.5, 760], [46, 821], [47.5, 770], [49, 600], [50, 475]],
+  aSL: [[22, 475], [28, 600], [37, 740], [46, 821], [44.5, 760], [43, 600], [44, 475]],
+  aSR: [[50, 475], [49, 600], [47.5, 770], [46, 821], [55, 750], [64, 620], [70, 475]],
+  aa: [[10, 300], [14, 400], [20, 475], [72, 475], [84, 400], [90, 300]],
+};
+function inPoly(x, y, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function interp(P, x) { for (let i = 0; i < P.length - 1; i++) if (x >= P[i][0] && x <= P[i + 1][0]) return P[i][1] + (P[i + 1][1] - P[i][1]) * (x - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[P.length - 1][1]; }
+function bulkPhase() {
+  if (!("Fe" in C.w) || C.base !== "Fe") return null;
+  const wCr = (C.w.Cr || 0) / ((C.w.Cr || 0) + C.w.Fe) * 100, T = S.Tf;
+  let ph;
+  if (T >= interp(FECR.liq, wCr)) ph = "L"; else if (T > interp(FECR.sol, wCr)) ph = "L + α";
+  else if (inPoly(wCr, T, FECR.gIn)) ph = "γ"; else if (inPoly(wCr, T, FECR.gOut)) ph = "α + γ";
+  else if (inPoly(wCr, T, FECR.sig)) ph = "σ"; else if (inPoly(wCr, T, FECR.aSL) || inPoly(wCr, T, FECR.aSR)) ph = "α + σ";
+  else if (inPoly(wCr, T, FECR.aa)) ph = "α + α′"; else ph = "α";
+  const names = { "L": "liquid", "L + α": "liquid + bcc", "γ": "γ, fcc austenite", "α + γ": "α + γ", "σ": "σ phase", "α + σ": "α + σ", "α + α′": "α + α′", "α": "α, bcc ferrite" };
+  const otherW = Object.keys(C.w).filter(e => e !== "Fe" && e !== "Cr" && C.w[e] > 0).reduce((s, e) => s + C.w[e], 0);
+  return { ph, wCr, label: (C.w.Ni || 0) > 1 ? "Fe-Cr-Ni, see panel C" : names[ph], niFlag: (C.w.Ni || 0) > 1, otherW };
+}
+function drawFeCr() {
+  const s = $("fecr"); s.innerHTML = "";
+  const W = 640, H = 440, m = { l: 62, r: 16, t: 14, b: 44 };
+  const A = axes(s, { W, H, m, x0: 0, x1: 100, y0: 300, y1: 2000, xt: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], yt: [400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000], xl: "wt% Cr (in Fe-Cr)", yl: "Temperature (°C)" });
+  const lg = el("g", { "clip-path": clipRect(s, "fclip", m.l, m.t, W - m.l - m.r, H - m.t - m.b) }, s);
+  const P = pts => pts.map(([x, y]) => [A.sx(x), A.sy(y)]);
+  el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "#e6edf4" }, lg);
+  poly(P([[0, 2000]].concat(FECR.liq, [[100, 2000]])), { fill: "#fbe0cf", stroke: "none" }, lg);
+  poly(P(FECR.liq.concat([...FECR.sol].reverse())), { fill: "#f5ece0", stroke: "none" }, lg);
+  poly(P(FECR.gOut), { fill: "#efe4cf", stroke: "#8a7350", "stroke-width": 1.2 }, lg);
+  poly(P(FECR.gIn), { fill: "#f3d9ae", stroke: "#8a7350", "stroke-width": 1.5 }, lg);
+  for (const k of ["aSL", "aSR"]) poly(P(FECR[k]), { fill: "#e3dcef", stroke: "#7d6a9c", "stroke-width": 1 }, lg);
+  poly(P(FECR.sig), { fill: "#c8b8e0", stroke: "#6b5490", "stroke-width": 1.4 }, lg);
+  poly(P(FECR.aa), { fill: "#dfe6ee", stroke: "#7d8a99", "stroke-width": 1, "stroke-dasharray": "5 4" }, lg);
+  poly(P(FECR.liq), { stroke: "#a0522d", "stroke-width": 1.8 }, lg); poly(P(FECR.sol), { stroke: "#a0522d", "stroke-width": 1.2 }, lg);
+  const T = (x, y, t, o = {}) => el("text", Object.assign({ x: A.sx(x), y: A.sy(y), "font-size": 13, "text-anchor": "middle", fill: "#222", "font-weight": 650 }, o), lg, t);
+  T(60, 1850, "L"); T(5, 1080, "γ"); T(60, 1150, "α (bcc)"); T(46, 650, "σ", { "font-size": 12 }); T(30, 560, "α+σ", { "font-size": 11 }); T(60, 560, "α+σ", { "font-size": 11 }); T(50, 420, "α + α′", { "font-size": 12 });
+  T(18, 1600, "δ = α (bcc), continuous", { "font-size": 11, "font-weight": 500, fill: "#555" });
+  const b = bulkPhase();
+  if (b) { el("circle", { cx: A.sx(b.wCr), cy: A.sy(S.Tf), r: 7, fill: "#c0392b", stroke: "#fff", "stroke-width": 1.5, opacity: b.niFlag ? 0.5 : 1 }, lg); }
+  let t;
+  if (!b) t = `<p>The bulk diagram applies to Fe-base alloys. This charge is ${C.base}-base.</p>`;
+  else {
+    t = `<p>The bulk alloy is a separate phase equilibrium from the surface. On the Fe-Cr binary at ${b.wCr.toFixed(1)} wt% Cr and ${S.Tf} °C the point sits in the <b>${b.ph}</b> field.</p>
+    <p>Chromium stabilizes bcc ferrite: it closes the γ loop near 12 to 13 wt% Cr, so Fe-17Cr (type 430) stays ferritic at every temperature, and it is the same Cr content (above about 11 wt%) that makes a protective Cr₂O₃ film and the steel "stainless".</p>`;
+    if (b.niFlag) t += `<p class="caveat">This charge has ${C.w.Ni.toFixed(1)} wt% Ni, a strong austenite stabilizer, so the Fe-Cr binary does not describe it. Types 304 and 316 are fcc austenite at annealing temperatures. A Fe-Cr-Ni isothermal section is needed to read this alloy; it is not drawn here.</p>`;
+    else if (b.otherW > 0.2) t += `<p class="muted">The other solutes (${b.otherW.toFixed(1)} wt%) are ignored on this binary.</p>`;
+    t += `<p class="muted">Below about 820 °C, high-Cr alloys can form the brittle σ phase, and below about 475 °C the α + α′ gap causes "475 °C embrittlement"; both are slow and need long anneals.</p>`;
+  }
+  t += `<p class="caveat">Schematic. Invariant points (melting points, the liquidus minimum, the γ loop, σ formation near 821 °C) follow the assessed Fe-Cr diagram; the boundaries between them are drawn by hand and are approximate.</p>`;
+  $("fecrText").innerHTML = t;
+}
+
+// ---------- update ----------
+function update() {
+  compute(); syncControls(); sceneUpdateStatic(); verdict(); readouts();
+  if ($("pA").open) drawUnary(); if ($("pB").open) drawEll(); if ($("pC").open) { drawPred(); drawScale(); drawFeCr(); }
+}
+for (const id of ["pA", "pB", "pC"]) $(id).addEventListener("toggle", () => update());
+buildControls(); buildScene(); applyPreset(PRESETS[3]);
+$("preset").value = 3;
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
