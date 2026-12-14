@@ -22,3 +22,7 @@ which decides which elements of the alloy oxidize. Students set p(H2), T_sat, T 
 - Reaction free energies: `data.js`, copied from the Ellingham Diagram Explorer (NIST-JANAF; FactSage FactPS values for wüstite FeO and NiO, whose source notice is in `data/LICENSE-factps_check.txt`; MnO approximate).
 - Metals in the alloy form an ideal solution (a_M = x_M). Oxides are pure: spinels such as FeCr2O4 and mixed oxides are not modeled. The gas flows in excess. The tool predicts stable phases, not growth kinetics or internal versus external oxidation.
 - The Fe-Cr phase diagram is schematic: key invariant points follow the assessed diagram; boundaries between them are approximate. Ni-bearing alloys (304, 316) are flagged, since the binary does not describe them.
+
+## Hosting
+
+Served by GitHub Pages from the `main` branch root at https://oconnor-lab.github.io/virtual-foundry/.
